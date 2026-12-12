@@ -1,0 +1,117 @@
+"""
+Tests for the command-line interface (issue #57).
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import unittest.mock
+
+from click.testing import CliRunner
+
+import main
+from xpire.exceptions import UnknownOpcode
+
+
+class TestCli(unittest.TestCase):
+
+    def setUp(self):
+        self.runner = CliRunner()
+        self.directory = tempfile.TemporaryDirectory()
+        self.rom = os.path.join(self.directory.name, "rom.bin")
+        with open(self.rom, "wb") as f:
+            f.write(bytes([0x00, 0x76]))  # NOP ; HLT
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def invoke(self, *args):
+        return self.runner.invoke(main.xpire, list(args))
+
+    def test_machines_lists_every_machine(self):
+        result = self.invoke("machines")
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        for name, info in main.MACHINES.items():
+            self.assertIn(name, result.output)
+            self.assertIn(info.description, result.output)
+        self.assertIn("(default)", result.output)
+
+    def test_run_help_references_existing_command(self):
+        result = self.invoke("run", "--help")
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        # Click wraps the help text, so compare with normalized whitespace.
+        self.assertIn("`xpire machines`", " ".join(result.output.split()))
+        self.assertIn("machines", main.xpire.commands)
+
+    @unittest.mock.patch("main.GameManager")
+    def test_run_uses_default_machine(self, game_manager):
+        result = self.invoke("run", self.rom)
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        scene = game_manager.call_args.args[0]
+        self.assertIsInstance(scene, main.MACHINES[main.DEFAULT_MACHINE].scene)
+        game_manager.return_value.start.assert_called_once()
+
+    @unittest.mock.patch("main.GameManager")
+    def test_run_machine_is_case_insensitive(self, game_manager):
+        result = self.invoke("run", "--machine", "xpire", self.rom)
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        scene = game_manager.call_args.args[0]
+        self.assertIsInstance(scene, main.MACHINES["XPIRE"].scene)
+
+    def test_pygame_banner_is_hidden(self):
+        env = {k: v for k, v in os.environ.items() if k != "PYGAME_HIDE_SUPPORT_PROMPT"}
+        completed = subprocess.run(
+            [sys.executable, "main.py", "machines"],
+            capture_output=True,
+            text=True,
+            env=env,
+            cwd=os.path.dirname(os.path.abspath(main.__file__)),
+            check=True,
+        )
+        self.assertNotIn("pygame", completed.stdout + completed.stderr)
+
+    def test_run_unknown_machine(self):
+        result = self.invoke("run", "--machine", "NES", self.rom)
+
+        self.assertEqual(result.exit_code, 2)
+        self.assertIn("Invalid value", result.output)
+
+    def test_run_missing_file(self):
+        result = self.invoke("run", os.path.join(self.directory.name, "missing.bin"))
+
+        self.assertEqual(result.exit_code, 2)
+        self.assertIn("does not exist", result.output)
+
+    def test_run_rom_too_large_shows_message_without_traceback(self):
+        with open(self.rom, "wb") as f:
+            f.write(bytes(0x10001))
+
+        result = self.invoke("run", self.rom)
+
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn("Error: ROM is too large", result.output)
+        self.assertNotIn("Traceback", result.output)
+
+    @unittest.mock.patch("main.GameManager")
+    def test_run_emulator_error_shows_message(self, game_manager):
+        game_manager.return_value.start.side_effect = UnknownOpcode(0x100)
+
+        result = self.invoke("run", self.rom)
+
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn("Error: Unknown opcode: 0x100", result.output)
+
+    @unittest.mock.patch("main.GameManager")
+    def test_run_unexpected_error_is_not_hidden(self, game_manager):
+        game_manager.return_value.start.side_effect = RuntimeError("bug")
+
+        result = self.invoke("run", self.rom)
+
+        self.assertEqual(result.exit_code, 1)
+        self.assertIsInstance(result.exception, RuntimeError)
