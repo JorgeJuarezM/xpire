@@ -42,7 +42,7 @@ jobs:
         run: isort --check-only --diff .
 
       - name: Static analysis (pyflakes)
-        run: pyflakes main.py setup.py xpire tests
+        run: pyflakes main.py setup.py scripts xpire tests
 
   test:
     runs-on: ubuntu-latest
@@ -54,6 +54,7 @@ jobs:
       SDL_VIDEODRIVER: dummy
       SDL_AUDIODRIVER: dummy
       PYGAME_HIDE_SUPPORT_PROMPT: "1"
+      XPIRE_REQUIRE_TEST_ROMS: "1"
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -69,8 +70,24 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Cache diagnostic ROMs
+        uses: actions/cache@v4
+        with:
+          path: tests/integration/roms
+          key: test-roms-${{ hashFiles('scripts/fetch_test_roms.py') }}
+
+      - name: Fetch diagnostic ROMs
+        run: python scripts/fetch_test_roms.py
+
       - name: Run tests
         run: coverage run -m unittest discover -s tests -p 'test_*.py'
+
+      # CPUTEST takes ~20s, but ~6 min under coverage: run it once, untraced.
+      - name: Run slow diagnostic tests (CPUTEST)
+        if: matrix.python-version == '3.12'
+        env:
+          XPIRE_SLOW_TESTS: "1"
+        run: python -m unittest -v tests.integration.test_diagnostic_roms
 
       - name: Generate coverage report
         if: matrix.python-version == '3.12'
