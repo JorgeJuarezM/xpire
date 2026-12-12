@@ -1125,12 +1125,11 @@ class Intel8080(CPU):
 
     @manager.add_instruction(0xE2)
     def jpo_addr(self) -> None:
+        """Jump if parity odd (P = 0)."""
         address = self.fetch_word()
-        if self.flags.P:
+        if not self.flags.P:
             self.PC = address
-            self.cycles += 17
-            return
-        self.cycles += 11
+        self.cycles += 10
 
     @manager.add_instruction(0xE3)
     def xthl(self) -> None:
@@ -1180,12 +1179,11 @@ class Intel8080(CPU):
 
     @manager.add_instruction(0xEA)
     def jpe_addr(self) -> None:
+        """Jump if parity even (P = 1)."""
         address = self.fetch_word()
         if self.flags.P:
             self.PC = address
-            self.cycles += 10
-            return
-        self.cycles += 5
+        self.cycles += 10
 
     @manager.add_instruction(0xEB)
     def xchg(self) -> None:
@@ -1227,7 +1225,8 @@ class Intel8080(CPU):
 
     @manager.add_instruction(0xF0)
     def rp(self) -> None:
-        if self.flags.P:
+        """Return if positive (S = 0)."""
+        if not self.flags.S:
             h, l = self._pop()
             self.PC = join_bytes(h, l)
             self.cycles += 11
