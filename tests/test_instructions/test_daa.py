@@ -134,7 +134,8 @@ class Test_DAA_Instruction(Intel8080_Base):
 
         self.assertEqual(self.cpu.registers.A, 0x71)
         self.assertFalse(self.cpu.flags.A)
-        self.assertFalse(self.cpu.flags.C)
+        # DAA never clears the carry: it stays set (Intel 8080 manual).
+        self.assertTrue(self.cpu.flags.C)
         self.assertEqual(self.cpu.PC, 1)
 
     def test_daa_20_minus_3(self):
@@ -188,4 +189,80 @@ class Test_DAA_Instruction(Intel8080_Base):
         self.cpu.execute_instruction()
 
         self.assertEqual(bcd_decode(self.cpu.registers.A), 17)
+        self.assertTrue(self.cpu.flags.C)
+
+
+def reference_daa(a: int, aux_carry: bool, carry: bool) -> tuple:
+    """
+    DAA as described step by step in the Intel 8080 manual.
+
+    Returns (accumulator, flags byte).
+    """
+    ac = False
+    if (a & 0x0F) > 9 or aux_carry:
+        ac = (a & 0x0F) + 0x06 > 0x0F
+        a += 0x06
+        if a > 0xFF:
+            carry = True
+        a &= 0xFF
+    if (a >> 4) > 9 or carry:
+        a += 0x60
+        if a > 0xFF:
+            carry = True
+        a &= 0xFF
+
+    flags = 0x02
+    flags |= 0x80 if a & 0x80 else 0
+    flags |= 0x40 if a == 0 else 0
+    flags |= 0x10 if ac else 0
+    flags |= 0x04 if bin(a).count("1") % 2 == 0 else 0
+    flags |= 0x01 if carry else 0
+    return a, flags
+
+
+class Test_DAA_Exhaustive(Intel8080_Base):
+
+    def test_all_inputs(self):
+        for a in range(0x100):
+            for aux_carry in (False, True):
+                for carry in (False, True):
+                    with self.subTest(A=f"0x{a:02X}", AC=aux_carry, CY=carry):
+                        self.cpu.flags.clear_flags()
+                        self.cpu.flags.A = aux_carry
+                        self.cpu.flags.C = carry
+                        self.cpu.registers.A = a
+
+                        self.cpu.daa()
+
+                        self.assertEqual(
+                            (self.cpu.registers.A, self.cpu.flags.get_flags()),
+                            reference_daa(a, aux_carry, carry),
+                        )
+
+    def test_bcd_addition_of_every_pair(self):
+        """ADD + DAA gives the decimal sum of any two BCD numbers 0..99."""
+        for x in range(100):
+            for y in range(100):
+                with self.subTest(x=x, y=y):
+                    self.cpu.flags.clear_flags()
+                    self.cpu.registers.A = bcd_encode(x)
+                    self.cpu.registers.B = bcd_encode(y)
+
+                    self.cpu.add_reg("B")
+                    self.cpu.daa()
+
+                    total = x + y
+                    self.assertEqual(bcd_decode(self.cpu.registers.A), total % 100)
+                    self.assertEqual(self.cpu.flags.C, total >= 100)
+
+    def test_space_invaders_credit_decrement(self):
+        """Space Invaders subtracts one credit by adding 0x99 and running DAA."""
+        self.cpu.registers.A = 0x01
+        self.cpu.registers.B = 0x99
+        self.cpu.add_reg("B")
+        self.assertEqual(self.cpu.registers.A, 0x9A)
+
+        self.cpu.daa()
+
+        self.assertEqual(self.cpu.registers.A, 0x00)
         self.assertTrue(self.cpu.flags.C)

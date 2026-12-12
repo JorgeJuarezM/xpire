@@ -80,7 +80,6 @@ class TestDiagnosticRoms(unittest.TestCase):
                     "Run scripts/fetch_test_roms.py"
                 )
 
-    @unittest.expectedFailure  # Fails on DAA with A=0x9A: #48
     def test_tst8080(self):
         """Microcosm Associates 8080/8085 CPU Diagnostic (Kelly Smith test)."""
         result = run_rom(self, "TST8080.COM", max_instructions=100_000)
