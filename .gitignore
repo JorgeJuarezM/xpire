@@ -30,3 +30,6 @@ spyce_nvaders/
 drafts/
 venv/
 .venv/
+
+# Diagnostic ROMs (downloaded by scripts/fetch_test_roms.py)
+tests/integration/roms/

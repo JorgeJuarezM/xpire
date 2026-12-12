@@ -1,0 +1,42 @@
+name: 8080 Exerciser
+
+# 8080EXM runs billions of instructions (tens of minutes), so it is only
+# triggered manually.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  exerciser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+      PYGAME_HIDE_SUPPORT_PROMPT: "1"
+      XPIRE_REQUIRE_TEST_ROMS: "1"
+      XPIRE_EXM_TESTS: "1"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Fetch diagnostic ROMs
+        run: python scripts/fetch_test_roms.py
+
+      - name: Run 8080EXM
+        run: >
+          python -m unittest -v
+          tests.integration.test_diagnostic_roms.TestDiagnosticRoms.test_8080exm
