@@ -887,8 +887,8 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.PC, 0x0000)
         self.assertEqual(self.cpu.SP, 0x0000)
 
-    def test_return_if_parity_event(self):
-        self.cpu.flags.P = True
+    def test_return_if_positive(self):
+        self.cpu.flags.S = False
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
@@ -900,8 +900,8 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.PC, 0xBE42)
         self.assertEqual(self.cpu.SP, 0x0002)
 
-    def test_return_if_parity_opposite(self):
-        self.cpu.flags.P = False
+    def test_return_if_positive_not_taken_when_negative(self):
+        self.cpu.flags.S = True
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 

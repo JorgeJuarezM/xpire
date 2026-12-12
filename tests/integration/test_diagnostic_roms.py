@@ -80,13 +80,12 @@ class TestDiagnosticRoms(unittest.TestCase):
                     "Run scripts/fetch_test_roms.py"
                 )
 
-    @unittest.expectedFailure  # CPU bugs: #44-#53
+    @unittest.expectedFailure  # CPU bugs: #46-#53
     def test_tst8080(self):
         """Microcosm Associates 8080/8085 CPU Diagnostic (Kelly Smith test)."""
         result = run_rom(self, "TST8080.COM", max_instructions=100_000)
         self.assertIn("CPU IS OPERATIONAL", result.output, result.output)
 
-    @unittest.expectedFailure  # CPU bugs: #44-#53
     def test_8080pre(self):
         """Preliminary test for the 8080/8085 CPU Exerciser."""
         result = run_rom(self, "8080PRE.COM", max_instructions=100_000)
