@@ -105,3 +105,27 @@ class UnknownOpcode(BaseException):
     def __init__(self, opcode: int):
         self.opcode = opcode
         super().__init__(f"Unknown opcode: 0x{opcode:02x}")
+
+
+class RomNotFound(BaseException):
+    """
+    Raised when the ROM file does not exist.
+    """
+
+    def __init__(self, path: str):
+        self.path = path
+        super().__init__(f"ROM not found: {path}")
+
+
+class RomTooLarge(BaseException):
+    """
+    Raised when the ROM does not fit in the CPU address space.
+    """
+
+    def __init__(self, path: str, size: int, max_size: int):
+        self.path = path
+        self.size = size
+        self.max_size = max_size
+        super().__init__(
+            f"ROM is too large: {path} has {size} bytes, max size is {max_size} bytes"
+        )

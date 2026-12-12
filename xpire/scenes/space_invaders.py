@@ -6,11 +6,13 @@ from xpire.cpus.intel_8080 import Intel8080
 from xpire.devices.bus import Bus
 from xpire.devices.device import Device, P1Controls, Shifter
 from xpire.engine import GameScene
+from xpire.exceptions import RomNotFound, RomTooLarge
 
 SCREEN_WIDTH = 256
 SCREEN_HEIGHT = 224
 SCREEN_LINE_SIZE = 32
 VIDEO_MEMORY_BASE = 0x2400
+MEMORY_SIZE = 0x10000  # 64 KB address space
 
 SCREEN_FREQUENCY = 60
 CPU_FREQUENCY = 2000000
@@ -30,16 +32,25 @@ class SpaceInvadersScene(GameScene):
         self.surface = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
 
     def load_rom(self, program_path: str) -> None:
+        """
+        Load a ROM at address 0x0000. The rest of the 64 KB address space is
+        filled with zeros.
+
+        Raises:
+            RomNotFound: If the file does not exist.
+            RomTooLarge: If the file is larger than the address space.
+        """
         try:
             file_size = os.path.getsize(program_path)
-            if file_size > 0xFFFF:
-                raise Exception("ROM is too large, max size is 64kb")
-
-            with open(program_path, "rb") as f:
-                self.cpu.memory = bytearray(f.read())
-            self.cpu.memory += bytearray(0x10000 - len(self.cpu.memory))
         except FileNotFoundError as e:
-            raise Exception(f"ROM not found: {program_path}") from e
+            raise RomNotFound(program_path) from e
+
+        if file_size > MEMORY_SIZE:
+            raise RomTooLarge(program_path, file_size, MEMORY_SIZE)
+
+        with open(program_path, "rb") as f:
+            self.cpu.memory = bytearray(f.read())
+        self.cpu.memory += bytearray(MEMORY_SIZE - len(self.cpu.memory))
 
     def handle_events(self):
         self.p1_controller.reset()

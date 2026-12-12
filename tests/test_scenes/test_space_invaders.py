@@ -2,6 +2,7 @@
 Test class for Space Invaders Scene.
 """
 
+import os
 import tempfile
 import unittest
 import unittest.mock
@@ -11,6 +12,7 @@ from faker import Faker
 
 from tests.base.base import ColorBaseTest
 from xpire.constants import Colors
+from xpire.exceptions import RomNotFound, RomTooLarge
 from xpire.scenes.space_invaders import SpaceInvadersScene
 
 fake = Faker()
@@ -33,8 +35,38 @@ class TestSpaceInvadersScene(ColorBaseTest):
         self.assertEqual(len(self.scene.cpu.memory), 0x10000)
 
     def test_load_rom_not_found(self):
-        with self.assertRaises(Exception):
+        with self.assertRaises(RomNotFound):
             self.scene.load_rom(fake.file_path())
+
+    def write_rom(self, directory: str, size: int) -> str:
+        path = os.path.join(directory, "rom.bin")
+        with open(path, "wb") as f:
+            f.write(bytes(i & 0xFF for i in range(size)))
+        return path
+
+    def test_load_rom_of_exactly_64kb(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.scene.load_rom(self.write_rom(directory, 0x10000))
+
+        self.assertEqual(len(self.scene.cpu.memory), 0x10000)
+        self.assertEqual(self.scene.cpu.memory[0x0000], 0x00)
+        self.assertEqual(self.scene.cpu.memory[0xFFFF], 0xFF)
+
+    def test_load_rom_larger_than_64kb(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(RomTooLarge) as context:
+                self.scene.load_rom(self.write_rom(directory, 0x10001))
+
+        self.assertEqual(context.exception.size, 0x10001)
+        self.assertEqual(context.exception.max_size, 0x10000)
+
+    def test_load_small_rom_fills_memory_with_zeros(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.scene.load_rom(self.write_rom(directory, 0x2000))
+
+        self.assertEqual(len(self.scene.cpu.memory), 0x10000)
+        self.assertEqual(self.scene.cpu.memory[0x1FFF], 0xFF)
+        self.assertEqual(bytes(self.scene.cpu.memory[0x2000:]), bytes(0x10000 - 0x2000))
 
     def test_handle_events_no_key_pressed(self):
         self.scene.p1_controller.write = unittest.mock.Mock()
