@@ -516,7 +516,8 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.flags.Z, False)
         self.assertEqual(self.cpu.flags.P, False)
         self.assertEqual(self.cpu.flags.C, False)
-        self.assertEqual(self.cpu.flags.A, False)
+        # No borrow from the low nibble (4 -> 3): AC is set on the 8080.
+        self.assertEqual(self.cpu.flags.A, True)
 
     def test_jump_if_not_zero(self):
         self.cpu.PC = 0x0000
@@ -795,7 +796,8 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.flags.Z, False)
         self.assertEqual(self.cpu.flags.P, False)
         self.assertEqual(self.cpu.flags.C, False)
-        self.assertEqual(self.cpu.flags.A, False)
+        # No borrow from the low nibble (4 -> 3): AC is set on the 8080.
+        self.assertEqual(self.cpu.flags.A, True)
 
     def test_call_if_zero(self):
         self.cpu.flags.Z = True

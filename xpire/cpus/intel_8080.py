@@ -5,7 +5,7 @@ Intel 8080 CPU implementation.
 from xpire.cpus.cpu import CPU
 from xpire.decorators import increment_stack_pointer
 from xpire.instructions.manager import InstructionManager as manager
-from xpire.utils import get_ls_nib, get_twos_complement, join_bytes, split_word
+from xpire.utils import get_ls_nib, join_bytes, split_word
 
 
 class Intel8080(CPU):
@@ -105,36 +105,41 @@ class Intel8080(CPU):
         self.set_flags(value)
         return value
 
-    def substract_with_twos_complement(self, v1: int, v2: int) -> int:
-        compl = get_twos_complement(v2)
-        result = v1 + compl
+    def _sub8(self, a: int, b: int, borrow: int = 0) -> int:
+        """
+        8-bit subtraction used by SUB, SBB, SUI, SBI, CMP and CPI.
 
-        self.flags.S = (result & 0x80) != 0x00
-        self.flags.Z = (result & 0xFF) == 0x00
-        self.flags.A = (get_ls_nib(v1) + get_ls_nib(compl)) > 0x0F
-        self.flags.P = bin(result & 0xFF).count("1") % 2 == 0
+        The 8080 subtracts by adding the one's complement of the operand:
+        ``a + ~b + (1 - borrow)``. AC is the carry out of bit 3 of that
+        addition and C is the inverted carry out of bit 7 (a borrow).
 
+        Returns ``(a - b - borrow) & 0xFF``.
+        """
+        value = self._add8(a, b ^ 0xFF, 1 - borrow)
+        self.flags.C = not self.flags.C
+        return value
+
+    def _inc8(self, value: int) -> int:
+        """
+        Increment used by INR. Sets S, Z, P and AC (carry out of bit 3);
+        C is not affected.
+        """
+        result = (value + 1) & 0xFF
+        self.flags.A = (result & 0x0F) == 0x00
+        self.set_flags(result)
         return result
 
-    def decrement_byte_value(self, value: int) -> int:
-        result = value - 0x01
+    def _dec8(self, value: int) -> int:
+        """
+        Decrement used by DCR. Sets S, Z, P and AC; C is not affected.
 
-        self.flags.S = (result & 0x80) != 0x00
-        self.flags.Z = (result & 0xFF) == 0x00
-        self.flags.A = get_ls_nib(value) == 0x00
-        self.flags.P = bin(result & 0xFF).count("1") % 2 == 0
-
+        DCR adds 0xFF, so AC is set unless the low nibble borrowed, that is,
+        unless the low nibble of the result is 0xF.
+        """
+        result = (value - 1) & 0xFF
+        self.flags.A = (result & 0x0F) != 0x0F
+        self.set_flags(result)
         return result
-
-    def compare_with_twos_complement(self, v1: int, v2: int) -> int:
-        compl = get_twos_complement(v2)
-        result = v1 + compl
-
-        self.flags.Z = (result & 0xFF) == 0x00
-        self.flags.S = (result & 0x80) != 0
-        self.flags.A = (get_ls_nib(v1) + get_ls_nib(compl)) > 0x0F
-        self.flags.P = (bin(result & 0xFF).count("1") % 2) == 0
-        self.flags.C = result <= 0xFF
 
     @manager.add_instruction(0x01, ["B", "C"])
     @manager.add_instruction(0x11, ["D", "E"])
@@ -176,20 +181,13 @@ class Intel8080(CPU):
     @manager.add_instruction(0x24, ["H"])
     @manager.add_instruction(0x2C, ["L"])
     @manager.add_instruction(0x3C, ["A"])
-    def inr_reg(self, register: int) -> None:
+    def inr_reg(self, register: str) -> None:
         """
         Increment the value of the specified register by one.
 
         Condition bits affected: Zero, Sign, Parity, Auxiliary.
         """
-        value = self.registers[register]
-        result = value + 0x01
-        new_value = result & 0xFF
-        self.registers[register] = new_value
-
-        self.set_flags(new_value)
-        self.set_aux_carry_flag(value, 0x01)
-
+        self.registers[register] = self._inc8(self.registers[register])
         self.cycles += 5
 
     @manager.add_instruction(0x05, ["B"])
@@ -199,19 +197,13 @@ class Intel8080(CPU):
     @manager.add_instruction(0x25, ["H"])
     @manager.add_instruction(0x2D, ["L"])
     @manager.add_instruction(0x3D, ["A"])
-    def dcr_reg(self, register: int) -> None:
+    def dcr_reg(self, register: str) -> None:
         """
         Decrement the value of the specified register by one.
 
-        Condition bits affected: Zero, Sign, Parity, Auxiliary Carry
+        Condition bits affected: Zero, Sign, Parity, Auxiliary.
         """
-        reg_value = self.registers[register]
-        result = reg_value - 0x01
-        new_value = result & 0xFF
-        self.registers[register] = new_value
-
-        self.set_flags(new_value)
-        self.flags.A = ((result & 0xF) - 1) > 0xF
+        self.registers[register] = self._dec8(self.registers[register])
         self.cycles += 5
 
     @manager.add_instruction(0x06, ["B"])
@@ -445,23 +437,15 @@ class Intel8080(CPU):
         self.cycles += 5
 
     @manager.add_instruction(0x34)
-    def inr_m(self):
-        m_value = self.read_memory_byte(self.registers.HL)
-        result = m_value + 0x01
-        self.write_memory_byte(self.registers.HL, result)
-
-        self.flags.S = (result & 0x80) != 0x00
-        self.flags.Z = (result & 0xFF) == 0x00
-        self.flags.A = (get_ls_nib(m_value) + 0x01) > 0x0F
-        self.flags.P = bin(result & 0xFF).count("1") % 2 == 0
+    def inr_m(self) -> None:
+        address = self.registers.HL
+        self.write_memory_byte(address, self._inc8(self.read_memory_byte(address)))
         self.cycles += 10
 
     @manager.add_instruction(0x35)
     def dcr_m(self) -> None:
         address = self.registers.HL
-        result = self.decrement_byte_value(self.read_memory_byte(address))
-        self.write_memory_byte(address, result)
-
+        self.write_memory_byte(address, self._dec8(self.read_memory_byte(address)))
         self.cycles += 10
 
     @manager.add_instruction(0x36)
@@ -624,37 +608,15 @@ class Intel8080(CPU):
     @manager.add_instruction(0x94, ["H"])
     @manager.add_instruction(0x95, ["L"])
     @manager.add_instruction(0x97, ["A"])
-    def sub_reg(self, register: int) -> None:
-        a_value = self.registers.A
-        reg_value = self.registers[register]
-        compl = get_twos_complement(reg_value)
-        result = a_value + compl
-
-        self.flags.S = (result & 0x80) != 0x00
-        self.flags.Z = (result & 0xFF) == 0x00
-        self.flags.P = (bin(result & 0xFF).count("1") % 2) == 0
-        self.flags.A = (get_ls_nib(a_value) + get_ls_nib(compl)) > 0x0F
-        self.flags.C = result <= 0xFF
-
-        self.registers.A = result & 0xFF
+    def sub_reg(self, register: str) -> None:
+        self.registers.A = self._sub8(self.registers.A, self.registers[register])
         self.cycles += 4
 
     @manager.add_instruction(0x96)
     def sub_m(self) -> None:
-        a_value = self.registers.A
-        value_2 = self.read_memory_byte(self.registers.HL)
-
-        compl = get_twos_complement(value_2)
-        result = a_value + compl
-
-        self.flags.S = (result & 0x80) != 0x00
-        self.flags.Z = (result & 0xFF) == 0x00
-        self.flags.P = (bin(result & 0xFF).count("1") % 2) == 0
-        self.flags.A = (get_ls_nib(a_value) + get_ls_nib(compl)) > 0x0F
-        self.flags.C = result <= 0xFF
-
-        self.registers.A = result & 0xFF
-        self.cycles += 4
+        value = self.read_memory_byte(self.registers.HL)
+        self.registers.A = self._sub8(self.registers.A, value)
+        self.cycles += 4  # Should be 7: #50
 
     @manager.add_instruction(0x98, ["B"])
     @manager.add_instruction(0x99, ["C"])
@@ -663,40 +625,19 @@ class Intel8080(CPU):
     @manager.add_instruction(0x9C, ["H"])
     @manager.add_instruction(0x9D, ["L"])
     @manager.add_instruction(0x9F, ["A"])
-    def sbb_reg(self, register: int):
-        a_value = self.registers.A
-        reg_value = self.registers[register]
-
-        reg_value += 1 if self.flags.C else 0
-        compl = get_twos_complement(reg_value)
-
-        result = a_value + compl
-        self.registers.A = result & 0xFF
-
-        self.flags.S = (result & 0x80) != 0x00
-        self.flags.Z = (result & 0xFF) == 0x00
-        self.flags.P = bin(result & 0xFF).count("1") % 2 == 0
-
-        self.flags.C = result <= 0xFF
-        self.flags.A = (get_ls_nib(a_value) + get_ls_nib(compl)) > 0x0F
+    def sbb_reg(self, register: str) -> None:
+        borrow = int(self.flags.C)
+        self.registers.A = self._sub8(
+            self.registers.A, self.registers[register], borrow
+        )
         self.cycles += 4
 
     @manager.add_instruction(0x9E)
-    def sbb_m(self):
-        a_value = self.registers.A
-        value_2 = self.read_memory_byte(self.registers.HL)
-        value_2 += 1 if self.flags.C else 0
-        compl = get_twos_complement(value_2)
-
-        result = a_value + compl
-        self.registers.A = result & 0xFF
-
-        self.flags.S = (result & 0x80) != 0x00
-        self.flags.Z = (result & 0xFF) == 0x00
-        self.flags.P = bin(result & 0xFF).count("1") % 2 == 0
-        self.flags.C = result <= 0xFF
-        self.flags.A = (get_ls_nib(a_value) + get_ls_nib(compl)) > 0x0F
-        self.cycles += 4
+    def sbb_m(self) -> None:
+        borrow = int(self.flags.C)
+        value = self.read_memory_byte(self.registers.HL)
+        self.registers.A = self._sub8(self.registers.A, value, borrow)
+        self.cycles += 4  # Should be 7: #50
 
     @manager.add_instruction(0xA0, ["B"])
     @manager.add_instruction(0xA1, ["C"])
@@ -808,26 +749,13 @@ class Intel8080(CPU):
     @manager.add_instruction(0xBC, ["H"])
     @manager.add_instruction(0xBD, ["L"])
     @manager.add_instruction(0xBF, ["A"])
-    def cmp_reg(self, register: int) -> None:
-        a_value = self.registers.A
-        reg_value = self.registers[register]
-        compl = get_twos_complement(reg_value)
-        result = a_value + compl
-
-        self.flags.Z = (result & 0xFF) == 0x00
-        self.flags.S = (result & 0x80) != 0
-        self.flags.P = (bin(result & 0xFF).count("1") % 2) == 0
-        self.flags.C = result <= 0xFF
-
-        self.flags.A = (get_ls_nib(a_value) + get_ls_nib(compl)) > 0x0F
+    def cmp_reg(self, register: str) -> None:
+        self._sub8(self.registers.A, self.registers[register])
         self.cycles += 4
 
     @manager.add_instruction(0xBE)
     def cmp_m(self) -> None:
-        self.compare_with_twos_complement(
-            self.registers.A,
-            self.read_memory_byte(self.registers.HL),
-        )
+        self._sub8(self.registers.A, self.read_memory_byte(self.registers.HL))
         self.cycles += 7
 
     @manager.add_instruction(0xC0)
@@ -1020,17 +948,7 @@ class Intel8080(CPU):
 
     @manager.add_instruction(0xD6)
     def sui_d8(self) -> None:
-        i_value = self.fetch_byte()
-        a_value = self.registers.A
-        result = a_value - i_value
-        new_value = result & 0xFF
-        self.registers.A = new_value
-        self.set_flags(new_value)
-        self.set_carry_flag(result)
-        # twos complement
-        x = (i_value ^ 0xFF) + 0x01
-        c = ((x & 0xF) + (a_value & 0xF)) > 0xF
-        self.flags.A = c
+        self.registers.A = self._sub8(self.registers.A, self.fetch_byte())
         self.cycles += 7
 
     @manager.add_instruction(0xD8)
@@ -1068,24 +986,8 @@ class Intel8080(CPU):
 
     @manager.add_instruction(0xDE)
     def sbi_d8(self) -> None:
-        carry = 1 if self.flags.C else 0
-        i_value = self.fetch_byte()
-        i_value += carry
-        i_value &= 0xFF
-
-        a_value = self.registers.A
-        result = a_value - i_value
-        new_value = result & 0xFF
-
-        self.registers.A = new_value
-        self.set_flags(new_value)
-        self.set_carry_flag(result)
-
-        # twos complement
-        x = (i_value ^ 0xFF) + 0x01
-
-        c = ((x & 0xF) + (a_value & 0xF)) > 0xF
-        self.flags.A = c
+        borrow = int(self.flags.C)
+        self.registers.A = self._sub8(self.registers.A, self.fetch_byte(), borrow)
         self.cycles += 7
 
     @manager.add_instruction(0xE0)
@@ -1303,7 +1205,7 @@ class Intel8080(CPU):
         Since a subtract operation is performed, the Carry bit will be set if
         there is no carry out of bit 7.
         """
-        self.compare_with_twos_complement(self.registers[register], self.fetch_byte())
+        self._sub8(self.registers[register], self.fetch_byte())
         self.cycles += 7
 
     @manager.add_instruction(0xC7, [0x00])
