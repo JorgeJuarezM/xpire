@@ -11,6 +11,7 @@ values are tuples containing the instruction handler and the registers.
 from typing import Callable, List, Optional, Tuple
 
 from xpire.cpus.abstract import AbstractCPU
+from xpire.exceptions import UnknownOpcode
 
 
 class InstructionManager:
@@ -61,10 +62,10 @@ class InstructionManager:
             cpu (AbstractCPU): The CPU object.
 
         Raises:
-            Exception: If the opcode is unknown.
+            UnknownOpcode: If the opcode is unknown.
         """
         if opcode not in cls.instructions:
-            raise Exception(f"Unknown opcode: 0x{opcode:02x}")
+            raise UnknownOpcode(opcode)
 
         handler, registers = cls.instructions[opcode]
         handler(cpu, *registers)
