@@ -50,6 +50,25 @@ class TestSpaceInvadersScene(ColorBaseTest):
             self.scene.handle_events()
             self.scene.p1_controller.write.assert_not_called()
 
+    def test_port_1_reads_bit_3_set_when_no_key_pressed(self):
+        self.scene.p1_controller.write(0x10)  # key pressed in a previous frame
+
+        with unittest.mock.patch("pygame.key.get_pressed") as mock_get_pressed:
+            mock_get_pressed.return_value = {
+                pygame.K_c: False,
+                pygame.K_RETURN: False,
+                pygame.K_SPACE: False,
+                pygame.K_LEFT: False,
+                pygame.K_RIGHT: False,
+            }
+            self.scene.handle_events()
+
+        # IN 1, as executed by the game
+        self.scene.cpu.PC = 0x0000
+        self.scene.cpu.memory[0x0000:0x0002] = bytes([0xDB, 0x01])
+        self.scene.cpu.execute_instruction()
+        self.assertEqual(self.scene.cpu.registers.A, 0x08)
+
     def test_handle_events_coin_key_pressed(self):
         self.scene.p1_controller.write = unittest.mock.Mock()
 
