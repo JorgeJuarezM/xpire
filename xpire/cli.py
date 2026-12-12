@@ -1,9 +1,8 @@
 """
-Main module for the Xpire package.
+Command-line interface of the Xpire package.
 
-This module contains the main entry point for the Xpire package.
-It provides a command-line interface for loading and running
-programs on the Intel 8080 CPU.
+Installed as the ``xpire`` command; also available as ``python -m xpire``.
+It loads and runs programs on the emulated machines.
 """
 
 import os

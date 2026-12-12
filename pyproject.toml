@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xpire"
+version = "0.1.2"
+description = "XPIRE - eXtended PYthon Interpreter for Retro Emulation"
+readme = "README.md"
+license-files = ["LICENCE"]
+authors = [{ name = "Jorge Luis Juarez", email = "contacto@jorgejuarez.net" }]
+requires-python = ">=3.9"
+dependencies = [
+    "click>=8.1",
+    "pygame>=2.6",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Emulators",
+]
+
+[project.urls]
+Repository = "https://github.com/JorgeJuarezM/xpire"
+
+[project.scripts]
+xpire = "xpire.cli:xpire"
+
+[tool.setuptools.packages.find]
+include = ["xpire*"]
+
+[tool.setuptools.package-data]
+"xpire.assets" = ["*.ttf"]
+
+[tool.isort]
+profile = "black"

@@ -8,6 +8,28 @@ Right now, the emulator is able to run simple 8080 binary programs. I will work 
 
 For future releases, i expect to emulate another CPU / Machines and make this project extensible enough to handle this.
 
+## Usage
+
+```
+pip install .                 # or: pip install xpire
+xpire machines                # list the available machines
+xpire run path/to/rom         # run a ROM (default machine: SI)
+xpire run -m XPIRE path/to/rom
+```
+
+`python -m xpire ...` works as well.
+
+## Development
+
+```
+make venv        # create .venv and install the package in editable mode + dev tools
+make test        # unit tests
+make test_roms   # download the 8080 diagnostic ROMs used by the integration tests
+make test_slow   # also run CPUTEST
+make lint
+make run_invaders ROM=path/to/invaders.rom
+```
+
 ## Feel free to contribute or contact me about this project jjuarez007@gmail.com
 
 
