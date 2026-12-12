@@ -1011,15 +1011,6 @@ class Intel8080(CPU):
         self.flags.A = (get_ls_nib(value1) + get_ls_nib(value2) + self.flags.C) > 0x0F
         self.cycles += 7
 
-    @manager.add_instruction(0xCF)
-    def rst_1(self) -> None:
-        if self.interrupts_enabled:
-            self.interrupts_enabled = False
-            h, l = split_word(self.PC)
-            self._push(h, l)
-            self.PC = 0x08
-            self.cycles += 11
-
     @manager.add_instruction(0xD0)
     def rnc(self) -> None:
         if not self.flags.C:
@@ -1067,15 +1058,6 @@ class Intel8080(CPU):
         c = ((x & 0xF) + (a_value & 0xF)) > 0xF
         self.flags.A = c
         self.cycles += 7
-
-    @manager.add_instruction(0xD7)
-    def rst_2(self) -> None:
-        if self.interrupts_enabled:
-            self.interrupts_enabled = False
-            h, l = split_word(self.PC)
-            self._push(h, l)
-            self.PC = 0x10
-            self.cycles += 11
 
     @manager.add_instruction(0xD8)
     def rc(self) -> None:
@@ -1132,15 +1114,6 @@ class Intel8080(CPU):
         self.flags.A = c
         self.cycles += 7
 
-    @manager.add_instruction(0xDF)
-    def rst_3(self) -> None:
-        if self.interrupts_enabled:
-            self.interrupts_enabled = False
-            h, l = split_word(self.PC)
-            self._push(h, l)
-            self.PC = 0x08 * 3
-            self.cycles += 11
-
     @manager.add_instruction(0xE0)
     def rpo(self) -> None:
         if not self.flags.P:
@@ -1190,15 +1163,6 @@ class Intel8080(CPU):
         self.flags.C = False
         self.set_aux_carry_flag(value1, value2)
         self.cycles += 7
-
-    @manager.add_instruction(0xE7)
-    def rst_4(self) -> None:
-        if self.interrupts_enabled:
-            self.interrupts_enabled = False
-            h, l = split_word(self.PC)
-            self._push(h, l)
-            self.PC = 0x20
-            self.cycles += 11
 
     @manager.add_instruction(0xE8)
     def rpe(self) -> None:
@@ -1261,15 +1225,6 @@ class Intel8080(CPU):
         self.flags.C = False
         self.cycles += 7
 
-    @manager.add_instruction(0xEF)
-    def rst_5(self) -> None:
-        if self.interrupts_enabled:
-            self.interrupts_enabled = False
-            h, l = split_word(self.PC)
-            self._push(h, l)
-            self.PC = 0x08 * 5
-            self.cycles += 11
-
     @manager.add_instruction(0xF0)
     def rp(self) -> None:
         if self.flags.P:
@@ -1326,15 +1281,6 @@ class Intel8080(CPU):
 
         self.cycles += 7
 
-    @manager.add_instruction(0xF7)
-    def rst_6(self) -> None:
-        if self.interrupts_enabled:
-            self.interrupts_enabled = False
-            h, l = split_word(self.PC)
-            self._push(h, l)
-            self.PC = 0x30
-            self.cycles += 11
-
     @manager.add_instruction(0xF8)
     def rm(self) -> None:
         if self.flags.S:
@@ -1387,11 +1333,23 @@ class Intel8080(CPU):
         self.compare_with_twos_complement(self.registers[register], self.fetch_byte())
         self.cycles += 7
 
-    @manager.add_instruction(0xFF)
-    def rst_7(self) -> None:
-        if not self.interrupts_enabled:
-            self.interrupts_enabled = False
-            h, l = split_word(self.PC)
-            self._push(h, l)
-            self.PC = 0x38
-            self.cycles += 11
+    @manager.add_instruction(0xC7, [0x00])
+    @manager.add_instruction(0xCF, [0x08])
+    @manager.add_instruction(0xD7, [0x10])
+    @manager.add_instruction(0xDF, [0x18])
+    @manager.add_instruction(0xE7, [0x20])
+    @manager.add_instruction(0xEF, [0x28])
+    @manager.add_instruction(0xF7, [0x30])
+    @manager.add_instruction(0xFF, [0x38])
+    def rst(self, vector: int) -> None:
+        """
+        Restart: push the program counter and jump to ``vector`` (n * 8).
+
+        RST is an ordinary instruction and always executes. The interrupt
+        enable flag only matters when the instruction is injected as a
+        hardware interrupt (see ``CPU.execute_interrupt``).
+        """
+        h, l = split_word(self.PC)
+        self._push(h, l)
+        self.PC = vector
+        self.cycles += 11

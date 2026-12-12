@@ -10,7 +10,6 @@ import xpire.instructions.common as OPCodes
 from xpire.cpus.abstract import AbstractCPU
 from xpire.decorators import increment_program_counter
 from xpire.devices.bus import Bus
-from xpire.exceptions import SystemHalt
 from xpire.flags import FlagsManager
 from xpire.instructions.manager import InstructionManager as manager
 from xpire.registers.intel_8080 import Registers
@@ -61,27 +60,44 @@ class CPU(AbstractCPU):
         self.flags = FlagsManager()
         self.bus = Bus()
 
+    # Cycles consumed by each step while the CPU is halted, so that loops
+    # waiting for a number of cycles (e.g. a screen line) keep advancing.
+    HALTED_STEP_CYCLES = 4
+
     def execute_instruction(self) -> None:
         """
         Execute a single instruction.
 
-        This method fetches and executes the next instruction. If an exception
-        occurs during execution, it checks if the exception is a SystemHalt.
-        If its not, it raises the exception.
-
-        Returns:
-            None
+        While the CPU is halted no instruction is fetched: the program counter
+        does not change and only ``HALTED_STEP_CYCLES`` cycles elapse. The CPU
+        leaves the halted state when an interrupt is accepted.
         """
-        try:
-            opcode = self.fetch_byte()
-            manager.execute(opcode, self)
-        except SystemHalt:
-            self.halted = True
+        if self.halted:
+            self.cycles += self.HALTED_STEP_CYCLES
             return
 
-    def execute_interrupt(self, opcode: int) -> None:
+        opcode = self.fetch_byte()
         manager.execute(opcode, self)
+
+    def execute_interrupt(self, opcode: int) -> bool:
+        """
+        Request a hardware interrupt that places ``opcode`` on the data bus
+        (usually an ``RST n`` instruction).
+
+        The interrupt is ignored if interrupts are disabled. Otherwise
+        interrupts are disabled, the CPU leaves the halted state and the
+        instruction is executed.
+
+        Returns:
+            True if the interrupt was accepted, False otherwise.
+        """
+        if not self.interrupts_enabled:
+            return False
+
         self.interrupts_enabled = False
+        self.halted = False
+        manager.execute(opcode, self)
+        return True
 
     @increment_program_counter()
     def fetch_byte(self) -> int:
@@ -184,11 +200,12 @@ class CPU(AbstractCPU):
         self.cycles += 4
 
     @manager.add_instruction(OPCodes.HLT)
-    def raise_system_halt(self) -> None:
+    def hlt(self) -> None:
         """
-        Halt the system by raising a SystemHalt exception.
+        Halt the CPU until an interrupt is accepted.
 
-        This method is used to signal to the emulator that the program
-        has finished executing by raising a SystemHalt exception.
+        The program counter already points to the next instruction, which is
+        the return address pushed by the interrupt.
         """
-        raise SystemHalt()
+        self.halted = True
+        self.cycles += 7
