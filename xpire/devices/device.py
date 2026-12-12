@@ -3,7 +3,10 @@ from typing import Optional
 
 class Device:
 
-    _value = 0x00
+    INITIAL_VALUE = 0x00
+
+    def __init__(self):
+        self._value = self.INITIAL_VALUE
 
     def write(self, value: int, port: Optional[int] = None):
         self._value = value
@@ -12,21 +15,25 @@ class Device:
         return self._value
 
     def reset(self):
-        self._value = 0x00
+        self._value = self.INITIAL_VALUE
 
 
 class P1Controls(Device):
-    def __init__(self):
-        self._value = 0x08
+    """
+    Space Invaders input port 1. Bit 3 is always 1 on the hardware, so it
+    stays set after reset() and after every write.
+    """
+
+    ALWAYS_ONE = 0x08
+    INITIAL_VALUE = ALWAYS_ONE
 
     def write(self, value: int, port: Optional[int] = None):
-        self._value |= value
-        self._value |= 0x08
+        self._value |= value | self.ALWAYS_ONE
 
 
 class Shifter(Device):
     def __init__(self):
-        self._value = 0x00
+        super().__init__()
         self._offset = 0x00
 
     def write(self, value, port: Optional[int] = None):
