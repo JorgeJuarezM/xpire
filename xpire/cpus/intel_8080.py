@@ -630,7 +630,7 @@ class Intel8080(CPU):
         carry = int(self.flags.C)
         value = self.read_memory_byte(self.registers.HL)
         self.registers.A = self._add8(self.registers.A, value, carry)
-        self.cycles += 4  # Should be 7: #50
+        self.cycles += 7
 
     @manager.add_instruction(0x90, ["B"])
     @manager.add_instruction(0x91, ["C"])
@@ -647,7 +647,7 @@ class Intel8080(CPU):
     def sub_m(self) -> None:
         value = self.read_memory_byte(self.registers.HL)
         self.registers.A = self._sub8(self.registers.A, value)
-        self.cycles += 4  # Should be 7: #50
+        self.cycles += 7
 
     @manager.add_instruction(0x98, ["B"])
     @manager.add_instruction(0x99, ["C"])
@@ -668,7 +668,7 @@ class Intel8080(CPU):
         borrow = int(self.flags.C)
         value = self.read_memory_byte(self.registers.HL)
         self.registers.A = self._sub8(self.registers.A, value, borrow)
-        self.cycles += 4  # Should be 7: #50
+        self.cycles += 7
 
     @manager.add_instruction(0xA0, ["B"])
     @manager.add_instruction(0xA1, ["C"])
@@ -702,7 +702,7 @@ class Intel8080(CPU):
     def xra_m(self) -> None:
         value = self.read_memory_byte(self.registers.HL)
         self.registers.A = self._xor8(self.registers.A, value)
-        self.cycles += 4  # Should be 7: #50
+        self.cycles += 7
 
     @manager.add_instruction(0xB0, ["B"])
     @manager.add_instruction(0xB1, ["C"])
@@ -1046,7 +1046,7 @@ class Intel8080(CPU):
         Condition bits affected: None
         """
         self.registers.HL, self.registers.DE = self.registers.DE, self.registers.HL
-        self.cycles += 5
+        self.cycles += 4
 
     @manager.add_instruction(0xEC)
     def cpe_addr(self) -> None:

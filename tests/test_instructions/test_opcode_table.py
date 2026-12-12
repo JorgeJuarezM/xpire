@@ -92,7 +92,6 @@ class TestOpcodeTable(unittest.TestCase):
             "Missing opcodes: " + ", ".join(f"0x{op:02X}" for op in missing),
         )
 
-    @unittest.expectedFailure  # Wrong cycles: #50
     def test_opcode_cycles(self):
         for opcode, base_cycles in enumerate(OPCODE_CYCLES):
             for flags_set in (False, True):
