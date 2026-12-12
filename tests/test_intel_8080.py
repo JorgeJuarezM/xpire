@@ -724,7 +724,8 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.PC, 0x0000)
         self.assertEqual(self.cpu.SP, 0x0000)
         self.assertEqual(self.cpu.registers.A, 0x14)
-        self.assertEqual(self.cpu.flags.get_flags(), 0xFF)
+        # Bits 3 and 5 of the flags register are always 0 on the 8080.
+        self.assertEqual(self.cpu.flags.get_flags(), 0xD7)
 
     def test_set_carry_flag(self):
         self.cpu.flags.clear_flags()

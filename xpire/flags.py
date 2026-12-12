@@ -47,7 +47,8 @@ class FlagsManager:
         Returns:
             None
         """
-        self._flags = flags | 0x02  # Second bit is always set
+        # Bit 1 is always set; bits 3 and 5 are always reset.
+        self._flags = (flags & 0xD7) | 0x02
 
     def add_flag(self, flag: int):
         """

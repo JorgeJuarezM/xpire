@@ -52,7 +52,7 @@ def increment_program_counter() -> Callable:
             """
 
             result = func(self, *args, **kwargs)
-            self.PC += 0x01
+            self.PC = (self.PC + 0x01) & 0xFFFF
             return result
 
         return wrapped

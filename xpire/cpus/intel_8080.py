@@ -141,6 +141,33 @@ class Intel8080(CPU):
         self.set_flags(result)
         return result
 
+    def _logic_flags(self, result: int, aux_carry: bool) -> None:
+        """Flags for ANA/ORA/XRA: S, Z, P from the result and C reset."""
+        self.set_flags(result)
+        self.flags.C = False
+        self.flags.A = aux_carry
+
+    def _and8(self, a: int, b: int) -> int:
+        """
+        AND used by ANA and ANI. On the 8080, AC is the OR of bit 3 of
+        both operands.
+        """
+        result = a & b
+        self._logic_flags(result, aux_carry=bool((a | b) & 0x08))
+        return result
+
+    def _or8(self, a: int, b: int) -> int:
+        """OR used by ORA and ORI. AC and C are reset."""
+        result = a | b
+        self._logic_flags(result, aux_carry=False)
+        return result
+
+    def _xor8(self, a: int, b: int) -> int:
+        """XOR used by XRA and XRI. AC and C are reset."""
+        result = a ^ b
+        self._logic_flags(result, aux_carry=False)
+        return result
+
     @manager.add_instruction(0x01, ["B", "C"])
     @manager.add_instruction(0x11, ["D", "E"])
     @manager.add_instruction(0x21, ["H", "L"])
@@ -650,31 +677,14 @@ class Intel8080(CPU):
     @manager.add_instruction(0xA4, ["H"])
     @manager.add_instruction(0xA5, ["L"])
     @manager.add_instruction(0xA7, ["A"])
-    def ana_reg(self, register: int) -> None:
-        a_value = self.registers.A
-        value2 = self.registers[register]
-        result = a_value & value2
-        self.registers.A = result
-
-        self.flags.S = (result & 0x80) != 0
-        self.flags.Z = (result & 0xFF) == 0
-        self.flags.P = bin(result & 0xFF).count("1") % 2 == 0
-        self.flags.C = False
-        self.flags.A = (get_ls_nib(a_value) + get_ls_nib(value2)) > 0xF
-
+    def ana_reg(self, register: str) -> None:
+        self.registers.A = self._and8(self.registers.A, self.registers[register])
         self.cycles += 4
 
     @manager.add_instruction(0xA6)
     def and_memory_to_accumulator(self) -> None:
-        value1 = self.registers.A
-        value2 = self.read_memory_byte(self.registers.HL)
-
-        result = value1 & value2
-        self.registers.A = result
-
-        self.set_flags(result)
-        self.set_aux_carry_flag(value1, value2)
-        self.flags.C = False
+        value = self.read_memory_byte(self.registers.HL)
+        self.registers.A = self._and8(self.registers.A, value)
         self.cycles += 7
 
     @manager.add_instruction(0xA8, ["B"])
@@ -684,33 +694,15 @@ class Intel8080(CPU):
     @manager.add_instruction(0xAC, ["H"])
     @manager.add_instruction(0xAD, ["L"])
     @manager.add_instruction(0xAF, ["A"])
-    def xra(self, register: int) -> None:
-        value1 = self.registers.A
-        value2 = self.registers[register]
-
-        result = value1 ^ value2
-        self.registers.A = result
-
-        self.flags.S = (result & 0x80) != 0
-        self.flags.Z = (result & 0xFF) == 0
-        self.flags.P = bin(result & 0xFF).count("1") % 2 == 0
-        self.flags.C = False
+    def xra(self, register: str) -> None:
+        self.registers.A = self._xor8(self.registers.A, self.registers[register])
         self.cycles += 4
 
     @manager.add_instruction(0xAE)
     def xra_m(self) -> None:
-        value1 = self.registers.A
-        value_2 = self.read_memory_byte(self.registers.HL)
-
-        result = value1 ^ value_2
-        self.registers.A = result
-
-        self.flags.S = (result & 0x80) != 0
-        self.flags.Z = (result & 0xFF) == 0
-        self.flags.P = bin(result & 0xFF).count("1") % 2 == 0
-        self.flags.A = False
-        self.flags.C = False
-        self.cycles += 4
+        value = self.read_memory_byte(self.registers.HL)
+        self.registers.A = self._xor8(self.registers.A, value)
+        self.cycles += 4  # Should be 7: #50
 
     @manager.add_instruction(0xB0, ["B"])
     @manager.add_instruction(0xB1, ["C"])
@@ -719,15 +711,8 @@ class Intel8080(CPU):
     @manager.add_instruction(0xB4, ["H"])
     @manager.add_instruction(0xB5, ["L"])
     @manager.add_instruction(0xB7, ["A"])
-    def ora_reg(self, register: int) -> None:
-        result = self.registers.A | self.registers[register]
-        self.registers.A = result
-
-        self.flags.S = (result & 0x80) != 0
-        self.flags.Z = (result & 0xFF) == 0
-        self.flags.P = bin(result & 0xFF).count("1") % 2 == 0
-        self.flags.C = False
-        self.flags.A = False
+    def ora_reg(self, register: str) -> None:
+        self.registers.A = self._or8(self.registers.A, self.registers[register])
         self.cycles += 4
 
     @manager.add_instruction(0xB6)
@@ -737,13 +722,8 @@ class Intel8080(CPU):
         contents of the accumulator.
         The carry bit is reset to zero.
         """
-        address = self.registers.HL
-        value = self.read_memory_byte(address)
-        result = self.registers.A | value
-        self.registers.A = result
-
-        self.set_flags(result)
-        self.flags.C = False
+        value = self.read_memory_byte(self.registers.HL)
+        self.registers.A = self._or8(self.registers.A, value)
         self.cycles += 7
 
     @manager.add_instruction(0xB8, ["B"])
@@ -1032,15 +1012,7 @@ class Intel8080(CPU):
 
     @manager.add_instruction(0xE6)
     def ani_d8(self) -> None:
-        value1 = self.registers.A
-        value2 = self.fetch_byte()
-
-        result = value1 & value2
-        self.registers.A = result
-
-        self.set_flags(result)
-        self.flags.C = False
-        self.set_aux_carry_flag(value1, value2)
+        self.registers.A = self._and8(self.registers.A, self.fetch_byte())
         self.cycles += 7
 
     @manager.add_instruction(0xE8)
@@ -1089,18 +1061,8 @@ class Intel8080(CPU):
         self.cycles += 11
 
     @manager.add_instruction(0xEE)
-    def xri_d8(self):
-        value1 = self.registers.A
-        value2 = self.fetch_byte()
-
-        result = value1 ^ value2
-        self.registers.A = result
-
-        self.flags.S = (result & 0x80) != 0
-        self.flags.Z = (result & 0xFF) == 0x00
-        self.flags.P = (bin(result & 0xFF).count("1") % 2) == 0
-        self.flags.A = False
-        self.flags.C = False
+    def xri_d8(self) -> None:
+        self.registers.A = self._xor8(self.registers.A, self.fetch_byte())
         self.cycles += 7
 
     @manager.add_instruction(0xF0)
@@ -1149,15 +1111,7 @@ class Intel8080(CPU):
 
     @manager.add_instruction(0xF6)
     def ori_d8(self) -> None:
-        i_value = self.fetch_byte()
-        a_value = self.registers.A
-        result = a_value | i_value
-        self.registers.A = result
-
-        self.set_flags(result)
-        self.set_carry_flag(result)
-        self.set_aux_carry_flag(a_value, i_value)
-
+        self.registers.A = self._or8(self.registers.A, self.fetch_byte())
         self.cycles += 7
 
     @manager.add_instruction(0xF8)

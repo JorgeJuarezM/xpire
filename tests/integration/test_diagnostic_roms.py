@@ -91,7 +91,6 @@ class TestDiagnosticRoms(unittest.TestCase):
         self.assertIn("8080 Preliminary tests complete", result.output, result.output)
 
     @unittest.skipUnless(SLOW_TESTS, "set XPIRE_SLOW_TESTS=1 to run")
-    @unittest.expectedFailure  # Fails on ANA B aux carry: #53
     def test_cputest(self):
         """SuperSoft Associates Diagnostics II CPU test."""
         result = run_rom(self, "CPUTEST.COM", max_instructions=200_000_000)
