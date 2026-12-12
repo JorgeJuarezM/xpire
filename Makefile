@@ -1,8 +1,19 @@
-PYTHON ?= python
+# Python interpreter: the project's .venv if it exists, otherwise python3
+# (macOS and many Linux distributions do not ship a `python` command).
+# Override with: make <target> PYTHON=/path/to/python
+PYTHON ?= $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
+	elif command -v python3 >/dev/null 2>&1; then echo python3; \
+	else echo python; fi)
 ROM ?= drafts/invaders.com
 PY_FILES = $(shell git ls-files '*.py')
 
-.PHONY: test test_slow test_roms coverage lint format test_asm run_invaders
+.PHONY: venv test test_slow test_roms coverage lint format test_asm run_invaders
+
+# Creates .venv and installs the dependencies
+venv:
+	python3 -m venv .venv
+	.venv/bin/python -m pip install --upgrade pip
+	.venv/bin/python -m pip install -r requirements.txt
 
 test:
 	$(PYTHON) -m unittest discover -s tests -p 'test_*.py'
@@ -16,24 +27,25 @@ test_roms:
 	$(PYTHON) scripts/fetch_test_roms.py
 
 coverage:
-	coverage run -m unittest discover -s tests -p 'test_*.py'
-	coverage report
+	$(PYTHON) -m coverage run -m unittest discover -s tests -p 'test_*.py'
+	$(PYTHON) -m coverage report
 
 lint:
-	black --check .
-	isort --check-only --diff .
-	pyflakes main.py setup.py scripts xpire tests
+	$(PYTHON) -m black --check .
+	$(PYTHON) -m isort --check-only --diff .
+	$(PYTHON) -m pyflakes main.py setup.py scripts xpire tests
 
 format:
-	autoflake --remove-all-unused-imports --in-place $(PY_FILES)
-	isort $(PY_FILES)
-	black $(PY_FILES)
+	$(PYTHON) -m autoflake --remove-all-unused-imports --in-place $(PY_FILES)
+	$(PYTHON) -m isort $(PY_FILES)
+	$(PYTHON) -m black $(PY_FILES)
 
 test_asm:
-	asm80 examples/tests.asm -o examples/tests.bin
+	$(PYTHON) -m suite8080.asm80 examples/tests.asm -o examples/tests.bin
 	$(PYTHON) main.py run examples/tests.bin
 
 # Usage: make run_invaders ROM=path/to/invaders.com
 run_invaders:
 	@test -f "$(ROM)" || { echo "ROM not found: $(ROM) (use: make run_invaders ROM=path/to/rom)"; exit 1; }
+	@$(PYTHON) -c "import click, pygame" 2>/dev/null || { echo "Missing dependencies for $(PYTHON). Run: make venv"; exit 1; }
 	@PYGAME_HIDE_SUPPORT_PROMPT=1 $(PYTHON) main.py run "$(ROM)"
