@@ -1,10 +1,11 @@
 # Python interpreter: the project's .venv if it exists, otherwise python3
 # (macOS and many Linux distributions do not ship a `python` command).
-# Override with: make <target> PYTHON=/path/to/python
-PYTHON ?= $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
+# Override only on the command line: make <target> PYTHON=/path/to/python
+# (a PYTHON environment variable, set by some IDEs/tools, is ignored).
+PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
 	elif command -v python3 >/dev/null 2>&1; then echo python3; \
 	else echo python; fi)
-ROM ?= drafts/invaders.com
+ROM := drafts/invaders.com
 PY_FILES = $(shell git ls-files '*.py')
 
 .PHONY: venv test test_slow test_roms coverage lint format test_asm run_invaders
