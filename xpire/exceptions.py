@@ -95,3 +95,13 @@ class InvalidWriteAddress(BaseException):
     def __init__(self, address: int):
         message = f"Invalid write address: {address}"
         super().__init__(message)
+
+
+class UnknownOpcode(BaseException):
+    """
+    Raised when the CPU fetches an opcode that has no registered handler.
+    """
+
+    def __init__(self, opcode: int):
+        self.opcode = opcode
+        super().__init__(f"Unknown opcode: 0x{opcode:02x}")

@@ -241,8 +241,14 @@ class Intel8080(CPU):
         self.flags.C = True if new_carry else False
         self.cycles += 4
 
+    # Undocumented opcodes that behave like NOP.
     @manager.add_instruction(0x08)
     @manager.add_instruction(0x10)
+    @manager.add_instruction(0x18)
+    @manager.add_instruction(0x20)
+    @manager.add_instruction(0x28)
+    @manager.add_instruction(0x30)
+    @manager.add_instruction(0x38)
     def ignored_instruction(self) -> None:
         self.cycles += 4
 
@@ -873,6 +879,7 @@ class Intel8080(CPU):
         self.cycles += 10
 
     @manager.add_instruction(0xC3)
+    @manager.add_instruction(0xCB)  # Undocumented alias
     def jmp_addr(self) -> None:
         """
         Jump to the specified address.
@@ -944,6 +951,7 @@ class Intel8080(CPU):
         self.cycles += 5
 
     @manager.add_instruction(0xC9)
+    @manager.add_instruction(0xD9)  # Undocumented alias
     def ret(self) -> None:
         """
         Return from a subroutine call by restoring the program counter.
@@ -978,6 +986,9 @@ class Intel8080(CPU):
         self.cycles += 11
 
     @manager.add_instruction(0xCD)
+    @manager.add_instruction(0xDD)  # Undocumented alias
+    @manager.add_instruction(0xED)  # Undocumented alias
+    @manager.add_instruction(0xFD)  # Undocumented alias
     def call_addr(self) -> None:
         """
         Call the subroutine at the specified address.

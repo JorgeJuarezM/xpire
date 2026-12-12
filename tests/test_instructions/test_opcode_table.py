@@ -84,7 +84,6 @@ class TestOpcodeTable(unittest.TestCase):
     def test_reference_table_has_256_entries(self):
         self.assertEqual(len(OPCODE_CYCLES), 0x100)
 
-    @unittest.expectedFailure  # Missing undocumented aliases: #52
     def test_all_opcodes_are_implemented(self):
         missing = sorted(set(range(0x100)) - set(InstructionManager.instructions))
         self.assertEqual(
@@ -93,7 +92,7 @@ class TestOpcodeTable(unittest.TestCase):
             "Missing opcodes: " + ", ".join(f"0x{op:02X}" for op in missing),
         )
 
-    @unittest.expectedFailure  # Wrong cycles and missing opcodes: #50, #52
+    @unittest.expectedFailure  # Wrong cycles: #50
     def test_opcode_cycles(self):
         for opcode, base_cycles in enumerate(OPCODE_CYCLES):
             for flags_set in (False, True):
