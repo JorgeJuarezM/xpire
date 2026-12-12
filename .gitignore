@@ -3,12 +3,17 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.o
+
+# ROMs / compiled programs (not redistributable)
 *.bin
 *.com
-*.asm
-*.txt
-*.c
-*.s
+
+# Build / packaging
+build/
+dist/
+*.egg-info/
+coverage.xml
+
 test.py
 temp
 8080/
@@ -24,3 +29,4 @@ game.py
 spyce_nvaders/
 drafts/
 venv/
+.venv/
