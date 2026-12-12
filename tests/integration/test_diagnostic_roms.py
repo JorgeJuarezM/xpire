@@ -80,7 +80,7 @@ class TestDiagnosticRoms(unittest.TestCase):
                     "Run scripts/fetch_test_roms.py"
                 )
 
-    @unittest.expectedFailure  # CPU bugs: #46-#53
+    @unittest.expectedFailure  # Fails on DAA with A=0x9A: #48
     def test_tst8080(self):
         """Microcosm Associates 8080/8085 CPU Diagnostic (Kelly Smith test)."""
         result = run_rom(self, "TST8080.COM", max_instructions=100_000)
@@ -92,7 +92,7 @@ class TestDiagnosticRoms(unittest.TestCase):
         self.assertIn("8080 Preliminary tests complete", result.output, result.output)
 
     @unittest.skipUnless(SLOW_TESTS, "set XPIRE_SLOW_TESTS=1 to run")
-    @unittest.expectedFailure  # Fails on DCR B aux carry: #46
+    @unittest.expectedFailure  # Fails on ANA B aux carry: #53
     def test_cputest(self):
         """SuperSoft Associates Diagnostics II CPU test."""
         result = run_rom(self, "CPUTEST.COM", max_instructions=200_000_000)
