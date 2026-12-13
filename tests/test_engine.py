@@ -8,6 +8,7 @@ import unittest.mock
 import pygame
 from faker import Faker
 
+from xpire import engine
 from xpire.engine import GameManager
 
 fake = Faker()
@@ -46,3 +47,17 @@ class TestEngine(unittest.TestCase):
 
         mock_update.assert_called_once()
         mock_get.assert_called_once()
+
+    def test_print_debug_info_uses_bundled_font(self):
+        pygame.font.init()
+        self.surface.fill((0, 0, 0))
+
+        with unittest.mock.patch(
+            "xpire.engine.font_path", wraps=engine.font_path
+        ) as font_path:
+            self.engine.print_debug_info()
+
+        font_path.assert_called()
+        # Something was drawn where the debug text goes.
+        text_area = self.surface.subsurface((30, 500, 200, 100))
+        self.assertGreater(pygame.transform.average_color(text_area)[0], 0)

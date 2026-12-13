@@ -3,6 +3,7 @@ import sys
 import pygame
 from pygame.surface import Surface
 
+from xpire.assets import font_path
 from xpire.devices.taito_arcade import FlipFlopD
 
 screen_frequency = 60
@@ -57,7 +58,7 @@ class GameManager:
                     pygame.display.toggle_fullscreen()
 
     def print_debug_info(self) -> None:
-        my_font = pygame.font.Font("space_invaders.ttf", 20)
+        my_font = pygame.font.Font(font_path(), 20)
         offset = 500
 
         time_surface = my_font.render(

@@ -14,7 +14,7 @@ PY_FILES = $(shell git ls-files '*.py')
 venv:
 	python3 -m venv .venv
 	.venv/bin/python -m pip install --upgrade pip
-	.venv/bin/python -m pip install -r requirements.txt
+	.venv/bin/python -m pip install -r requirements-dev.txt
 
 test:
 	$(PYTHON) -m unittest discover -s tests -p 'test_*.py'
@@ -34,7 +34,7 @@ coverage:
 lint:
 	$(PYTHON) -m black --check .
 	$(PYTHON) -m isort --check-only --diff .
-	$(PYTHON) -m pyflakes main.py setup.py scripts xpire tests
+	$(PYTHON) -m pyflakes scripts xpire tests
 
 format:
 	$(PYTHON) -m autoflake --remove-all-unused-imports --in-place $(PY_FILES)
@@ -43,10 +43,10 @@ format:
 
 test_asm:
 	$(PYTHON) -m suite8080.asm80 examples/tests.asm -o examples/tests.bin
-	$(PYTHON) main.py run examples/tests.bin
+	$(PYTHON) -m xpire run examples/tests.bin
 
 # Usage: make run_invaders ROM=path/to/invaders.com
 run_invaders:
 	@test -f "$(ROM)" || { echo "ROM not found: $(ROM) (use: make run_invaders ROM=path/to/rom)"; exit 1; }
 	@$(PYTHON) -c "import click, pygame" 2>/dev/null || { echo "Missing dependencies for $(PYTHON). Run: make venv"; exit 1; }
-	@PYGAME_HIDE_SUPPORT_PROMPT=1 $(PYTHON) main.py run "$(ROM)"
+	@PYGAME_HIDE_SUPPORT_PROMPT=1 $(PYTHON) -m xpire run "$(ROM)"

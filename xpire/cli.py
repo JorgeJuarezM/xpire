@@ -1,9 +1,8 @@
 """
-Main module for the Xpire package.
+Command-line interface of the Xpire package.
 
-This module contains the main entry point for the Xpire package.
-It provides a command-line interface for loading and running
-programs on the Intel 8080 CPU.
+Installed as the ``xpire`` command; also available as ``python -m xpire``.
+It loads and runs programs on the emulated machines.
 """
 
 import os
@@ -86,7 +85,3 @@ def run(program_file: str, machine: str) -> None:
         # Expected emulator errors (invalid ROM, unknown opcode, ...) are
         # shown as a message. Anything else is a bug and keeps its traceback.
         raise click.ClickException(error.message) from error
-
-
-if __name__ == "__main__":
-    xpire()

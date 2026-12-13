@@ -1,5 +1,6 @@
 import pygame
 
+from xpire.assets import font_path
 from xpire.cpus.cpu import AbstractCPU
 
 
@@ -64,7 +65,7 @@ class Screen:
                 counter += 1
 
     def print_debug_info(self, cpu: AbstractCPU, target: pygame.Surface) -> None:
-        my_font = pygame.font.Font("space_invaders.ttf", 20)
+        my_font = pygame.font.Font(font_path(), 20)
         offset = 500
 
         text_surface = my_font.render(f"PC: 0x{cpu.PC:04X}", False, (0xFF, 0xFF, 0xFF))

@@ -2,7 +2,10 @@
 Tests for the command-line interface (issue #57).
 """
 
+import contextlib
+import io
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -11,8 +14,10 @@ import unittest.mock
 
 from click.testing import CliRunner
 
-import main
+import xpire.cli as cli
 from xpire.exceptions import UnknownOpcode
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class TestCli(unittest.TestCase):
@@ -28,13 +33,13 @@ class TestCli(unittest.TestCase):
         self.directory.cleanup()
 
     def invoke(self, *args):
-        return self.runner.invoke(main.xpire, list(args))
+        return self.runner.invoke(cli.xpire, list(args))
 
     def test_machines_lists_every_machine(self):
         result = self.invoke("machines")
 
         self.assertEqual(result.exit_code, 0, result.output)
-        for name, info in main.MACHINES.items():
+        for name, info in cli.MACHINES.items():
             self.assertIn(name, result.output)
             self.assertIn(info.description, result.output)
         self.assertIn("(default)", result.output)
@@ -45,33 +50,33 @@ class TestCli(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, result.output)
         # Click wraps the help text, so compare with normalized whitespace.
         self.assertIn("`xpire machines`", " ".join(result.output.split()))
-        self.assertIn("machines", main.xpire.commands)
+        self.assertIn("machines", cli.xpire.commands)
 
-    @unittest.mock.patch("main.GameManager")
+    @unittest.mock.patch("xpire.cli.GameManager")
     def test_run_uses_default_machine(self, game_manager):
         result = self.invoke("run", self.rom)
 
         self.assertEqual(result.exit_code, 0, result.output)
         scene = game_manager.call_args.args[0]
-        self.assertIsInstance(scene, main.MACHINES[main.DEFAULT_MACHINE].scene)
+        self.assertIsInstance(scene, cli.MACHINES[cli.DEFAULT_MACHINE].scene)
         game_manager.return_value.start.assert_called_once()
 
-    @unittest.mock.patch("main.GameManager")
+    @unittest.mock.patch("xpire.cli.GameManager")
     def test_run_machine_is_case_insensitive(self, game_manager):
         result = self.invoke("run", "--machine", "xpire", self.rom)
 
         self.assertEqual(result.exit_code, 0, result.output)
         scene = game_manager.call_args.args[0]
-        self.assertIsInstance(scene, main.MACHINES["XPIRE"].scene)
+        self.assertIsInstance(scene, cli.MACHINES["XPIRE"].scene)
 
     def test_pygame_banner_is_hidden(self):
         env = {k: v for k, v in os.environ.items() if k != "PYGAME_HIDE_SUPPORT_PROMPT"}
         completed = subprocess.run(
-            [sys.executable, "main.py", "machines"],
+            [sys.executable, "-m", "xpire", "machines"],
             capture_output=True,
             text=True,
             env=env,
-            cwd=os.path.dirname(os.path.abspath(main.__file__)),
+            cwd=REPO_ROOT,
             check=True,
         )
         self.assertNotIn("pygame", completed.stdout + completed.stderr)
@@ -98,7 +103,7 @@ class TestCli(unittest.TestCase):
         self.assertIn("Error: ROM is too large", result.output)
         self.assertNotIn("Traceback", result.output)
 
-    @unittest.mock.patch("main.GameManager")
+    @unittest.mock.patch("xpire.cli.GameManager")
     def test_run_emulator_error_shows_message(self, game_manager):
         game_manager.return_value.start.side_effect = UnknownOpcode(0x100)
 
@@ -107,7 +112,7 @@ class TestCli(unittest.TestCase):
         self.assertEqual(result.exit_code, 1)
         self.assertIn("Error: Unknown opcode: 0x100", result.output)
 
-    @unittest.mock.patch("main.GameManager")
+    @unittest.mock.patch("xpire.cli.GameManager")
     def test_run_unexpected_error_is_not_hidden(self, game_manager):
         game_manager.return_value.start.side_effect = RuntimeError("bug")
 
@@ -115,3 +120,43 @@ class TestCli(unittest.TestCase):
 
         self.assertEqual(result.exit_code, 1)
         self.assertIsInstance(result.exception, RuntimeError)
+
+
+class TestModuleEntryPoint(unittest.TestCase):
+
+    def test_python_dash_m_xpire_runs_the_cli(self):
+        """``python -m xpire machines``, executed in-process."""
+        output = io.StringIO()
+        with unittest.mock.patch.object(sys, "argv", ["xpire", "machines"]):
+            with contextlib.redirect_stdout(output):
+                with self.assertRaises(SystemExit) as context:
+                    runpy.run_module("xpire", run_name="__main__")
+
+        self.assertEqual(context.exception.code, 0)
+        for name in cli.MACHINES:
+            self.assertIn(name, output.getvalue())
+
+
+class TestPackageAssets(unittest.TestCase):
+
+    def test_font_is_bundled_in_the_package(self):
+        from xpire.assets import font_path
+
+        path = font_path()
+        self.assertTrue(os.path.isfile(path), path)
+        self.assertTrue(path.startswith(os.path.dirname(cli.__file__)), path)
+
+    def test_font_loads_from_any_working_directory(self):
+        import pygame
+
+        from xpire.assets import font_path
+
+        pygame.font.init()
+        with tempfile.TemporaryDirectory() as directory:
+            previous = os.getcwd()
+            os.chdir(directory)
+            try:
+                font = pygame.font.Font(font_path(), 20)
+            finally:
+                os.chdir(previous)
+        self.assertGreater(font.get_height(), 0)
