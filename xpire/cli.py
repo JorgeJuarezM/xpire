@@ -85,4 +85,3 @@ def run(program_file: str, machine: str) -> None:
         # Expected emulator errors (invalid ROM, unknown opcode, ...) are
         # shown as a message. Anything else is a bug and keeps its traceback.
         raise click.ClickException(error.message) from error
-
