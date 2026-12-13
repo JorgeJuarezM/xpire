@@ -86,6 +86,3 @@ def run(program_file: str, machine: str) -> None:
         # shown as a message. Anything else is a bug and keeps its traceback.
         raise click.ClickException(error.message) from error
 
-
-if __name__ == "__main__":
-    xpire()

@@ -2,7 +2,10 @@
 Tests for the command-line interface (issue #57).
 """
 
+import contextlib
+import io
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -117,6 +120,21 @@ class TestCli(unittest.TestCase):
 
         self.assertEqual(result.exit_code, 1)
         self.assertIsInstance(result.exception, RuntimeError)
+
+
+class TestModuleEntryPoint(unittest.TestCase):
+
+    def test_python_dash_m_xpire_runs_the_cli(self):
+        """``python -m xpire machines``, executed in-process."""
+        output = io.StringIO()
+        with unittest.mock.patch.object(sys, "argv", ["xpire", "machines"]):
+            with contextlib.redirect_stdout(output):
+                with self.assertRaises(SystemExit) as context:
+                    runpy.run_module("xpire", run_name="__main__")
+
+        self.assertEqual(context.exception.code, 0)
+        for name in cli.MACHINES:
+            self.assertIn(name, output.getvalue())
 
 
 class TestPackageAssets(unittest.TestCase):
