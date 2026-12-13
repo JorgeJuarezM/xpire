@@ -4,20 +4,7 @@ import pygame
 from pygame.surface import Surface
 
 from xpire.assets import font_path
-from xpire.devices.taito_arcade import FlipFlopD
-
-screen_frequency = 60
-cpu_frequency = 2000000
-
-frequency_ratio = cpu_frequency // screen_frequency
-flipflop = FlipFlopD()
-
-
-WHITE = (0xFF, 0xFF, 0xFF)
-RED = (0xFF, 0x00, 0x00)
-GREEN = (0x00, 0xFF, 0x00)
-BLUE = (0x00, 0x00, 0xFF)
-BLACK = (0x00, 0x00, 0x00)
+from xpire.constants import Colors
 
 BG_COLOR = (0x20, 0x22, 0x2E)
 
@@ -30,10 +17,10 @@ class GameScene:
         """Update the game state."""
 
     def get_background_color(self) -> tuple[int, int, int]:
-        return BLACK
+        return Colors.BLACK
 
     def get_ink_color(self) -> tuple[int, int, int]:
-        return WHITE
+        return Colors.WHITE
 
 
 class GameManager:

@@ -2,8 +2,6 @@
 
 from abc import abstractmethod
 
-from xpire.events import EventHandler
-
 
 class AbstractCPU:
     """Abstract class for CPU emulator"""
@@ -12,7 +10,6 @@ class AbstractCPU:
     SP: int
     interrupts_enabled: bool
     cycles: int
-    event_handler: EventHandler
 
     @abstractmethod
     def halt(self):

@@ -80,13 +80,6 @@ class Intel8080(CPU):
     def set_carry_flag(self, value: int, mask: int = 0xFF) -> None:
         self.flags.C = value > mask or value < 0x00
 
-    def set_aux_carry_flag(self, a: int, b: int, mask: int = 0x0F) -> None:
-        result = (a & mask) + (b & mask)
-        if result > mask or result < 0x00:
-            self.flags.A = True
-        else:
-            self.flags.A = False
-
     def _add8(self, a: int, b: int, carry: int = 0) -> int:
         """
         8-bit addition used by ADD, ADC, ADI and ACI.
