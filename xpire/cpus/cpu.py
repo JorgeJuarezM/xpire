@@ -36,6 +36,12 @@ class CPU(AbstractCPU):
     memory: bytearray
     registers: Registers
 
+    # Memory map. The default is 64 KB of flat, writable RAM. A machine can
+    # mirror its memory (address_mask) and make its first rom_size bytes
+    # read-only.
+    address_mask: int
+    rom_size: int
+
     def __init__(self) -> None:
         """
         Initialize a new CPU object.
@@ -47,6 +53,8 @@ class CPU(AbstractCPU):
         The CPU object starts a new thread to execute instructions.
         """
         self.memory = bytearray(0x10000)
+        self.address_mask = 0xFFFF
+        self.rom_size = 0x0000
         self.registers = Registers()
 
         self.SP = 0x0000
@@ -130,8 +138,8 @@ class CPU(AbstractCPU):
         Read a byte from memory at the specified address.
 
         This method retrieves a byte from the memory at the given
-        address. The address is masked with the maximum address
-        to ensure it is within valid bounds.
+        address. The address is masked with the machine's address mask,
+        so it wraps around the address space and follows its mirrors.
 
         Args:
             addr (int): The memory address to read the byte from.
@@ -139,7 +147,7 @@ class CPU(AbstractCPU):
         Returns:
             int: The byte value stored at the specified memory address.
         """
-        return self.memory[addr & 0xFFFF]
+        return self.memory[addr & self.address_mask]
 
     def read_memory_word_bytes(self, addr: int) -> tuple[int, int]:
         """

@@ -15,6 +15,7 @@ class Bus:
         SHIFTER = 0x00
         P1_CONTROLLER = 0x01
         P2_CONTROLLER = 0x02
+        BACKGROUND_COLOR = 0x03
         DUMMY_DEVICE = 0xFF
 
     def __init__(self):

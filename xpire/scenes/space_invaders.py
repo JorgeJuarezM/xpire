@@ -14,6 +14,12 @@ SCREEN_LINE_SIZE = 32
 VIDEO_MEMORY_BASE = 0x2400
 MEMORY_SIZE = 0x10000  # 64 KB address space
 
+# Memory map: 8 KB of ROM (0x0000-0x1FFF) and 8 KB of RAM (0x2000-0x3FFF).
+# Address lines A14 and A15 are not decoded, so 0x4000-0xFFFF mirror
+# 0x0000-0x3FFF.
+ROM_SIZE = 0x2000
+ADDRESS_MASK = 0x3FFF
+
 SCREEN_FREQUENCY = 60
 CPU_FREQUENCY = 2000000
 CYCLES_PER_LINE = CPU_FREQUENCY // SCREEN_FREQUENCY // SCREEN_HEIGHT
@@ -32,6 +38,8 @@ class SpaceInvadersScene(GameScene):
     def __init__(self):
         super().__init__()
         self.cpu = Intel8080()
+        self.cpu.address_mask = ADDRESS_MASK
+        self.cpu.rom_size = ROM_SIZE
         self.p1_controller = P1Controls()
         self.cpu.bus.add_device(Bus.Address.SHIFTER, Shifter())
         self.cpu.bus.add_device(Bus.Address.P1_CONTROLLER, self.p1_controller)

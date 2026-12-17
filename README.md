@@ -19,6 +19,15 @@ xpire run -m XPIRE path/to/rom
 
 `python -m xpire ...` works as well.
 
+### Machines
+
+Both machines use the Space Invaders memory map: 8 KB of read-only ROM at
+`0x0000-0x1FFF`, 8 KB of RAM at `0x2000-0x3FFF` (video memory from `0x2400`),
+and `0x4000-0xFFFF` mirroring `0x0000-0x3FFF`. Writes to the ROM are ignored.
+
+On `XPIRE`, a program selects the background color with `OUT 07h`
+(0 black, 1 red, 2 green, 3 blue).
+
 ## Development
 
 ```

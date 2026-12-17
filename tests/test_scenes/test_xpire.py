@@ -2,7 +2,7 @@ import unittest
 
 from tests.base.base import ColorBaseTest
 from xpire.constants import Colors
-from xpire.scenes.xpire import XpireScene
+from xpire.scenes.xpire import BACKGROUND_COLOR_PORT, COLOR_PALETTE, XpireScene
 
 
 class TestXpireScene(ColorBaseTest):
@@ -29,6 +29,15 @@ class TestXpireScene(ColorBaseTest):
         self._test_colors(color)
 
     def test_get_background_color__out_of_bounds(self):
-        self.scene.cpu.memory[0x4000] = 0xFF
+        self.scene.cpu.bus.write(BACKGROUND_COLOR_PORT, 0xFF)
         color = self.scene.get_background_color()
         self._test_colors(color)
+
+    def test_background_color_is_selected_with_out(self):
+        self.scene.cpu.bus.write(BACKGROUND_COLOR_PORT, 0x02)
+        self.assertEqual(self.scene.get_background_color(), COLOR_PALETTE[2])
+
+    def test_memory_0x4000_does_not_select_background_color(self):
+        # 0x4000 mirrors the ROM at 0x0000; it is no longer a color register.
+        self.scene.cpu.write_memory_byte(0x4000, 0x02)
+        self.assertEqual(self.scene.background_color.read(), 0x00)
