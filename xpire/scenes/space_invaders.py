@@ -1,4 +1,5 @@
 import os
+from typing import Callable, Optional
 
 import pygame
 
@@ -60,6 +61,10 @@ class SpaceInvadersScene(GameScene):
             self.framebuffer, (SCREEN_WIDTH, SCREEN_HEIGHT), "RGB"
         )
         self._pixel_tables = {}
+        # Position in the current frame (see run_frame).
+        self.line = 0
+        self.line_started = False
+        self.frame_count = 0
 
     def load_rom(self, program_path: str) -> None:
         """
@@ -137,12 +142,60 @@ class SpaceInvadersScene(GameScene):
     def update(self) -> pygame.surface.Surface:
         """Update the game state."""
         self.handle_events()
-
-        cycles = CYCLES_PER_LINE
-        for line_number in range(SCREEN_HEIGHT):
-            self.cpu.cycles = 0
-            self.draw_line(line_number)
-            self.handle_interrupts(line_number)
-            while self.cpu.cycles < cycles:
-                self.cpu.execute_instruction()
+        self.run_frame()
         return self.get_frame()
+
+    # A frame is a sequence of screen lines. Each line draws itself from
+    # video memory, raises the interrupts due at that point and then runs
+    # CYCLES_PER_LINE cycles of the CPU. The position in the frame is kept
+    # in self.line, so a debugger can stop and resume in the middle of it.
+
+    def _start_line(self) -> None:
+        self.cpu.cycles = 0
+        self.draw_line(self.line)
+        self.handle_interrupts(self.line)
+        self.line_started = True
+
+    def _end_line(self) -> bool:
+        """Move to the next line. Return True if the frame is complete."""
+        self.line_started = False
+        self.line += 1
+        if self.line < SCREEN_HEIGHT:
+            return False
+        self.line = 0
+        self.frame_count += 1
+        return True
+
+    def run_frame(self, should_stop: Optional[Callable[[], bool]] = None) -> bool:
+        """
+        Run until the end of the current frame.
+
+        If should_stop is given, it is called before each instruction; when
+        it returns True the frame stops there and run_frame returns False.
+        A later call resumes at the same point.
+        """
+        cpu = self.cpu
+        execute = cpu.execute_instruction
+        while True:
+            if not self.line_started:
+                self._start_line()
+            if should_stop is None:
+                while cpu.cycles < CYCLES_PER_LINE:
+                    execute()
+            else:
+                while cpu.cycles < CYCLES_PER_LINE:
+                    if should_stop():
+                        return False
+                    execute()
+            if self._end_line():
+                return True
+
+    def step_instruction(self) -> bool:
+        """Execute one instruction. Return True if it completed the frame."""
+        if not self.line_started:
+            self._start_line()
+        if self.cpu.cycles < CYCLES_PER_LINE:
+            self.cpu.execute_instruction()
+        if self.cpu.cycles >= CYCLES_PER_LINE:
+            return self._end_line()
+        return False

@@ -1,5 +1,8 @@
 [run]
 source =
     xpire
+# xpire/debugger/window.py only builds and wires Tk widgets; it is checked by
+# hand. Its formatting is in xpire/debugger/view.py, which is tested.
 omit =
    xpire/*__init__.py
+   xpire/debugger/window.py
