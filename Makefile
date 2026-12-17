@@ -8,7 +8,7 @@ PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
 ROM := drafts/invaders.com
 PY_FILES = $(shell git ls-files '*.py')
 
-.PHONY: venv test test_slow test_roms coverage lint format test_asm run_invaders
+.PHONY: venv test test_slow test_roms coverage lint format test_asm run_invaders bot_invaders
 
 # Creates .venv and installs the dependencies
 venv:
@@ -50,3 +50,9 @@ run_invaders:
 	@test -f "$(ROM)" || { echo "ROM not found: $(ROM) (use: make run_invaders ROM=path/to/rom)"; exit 1; }
 	@$(PYTHON) -c "import click, pygame" 2>/dev/null || { echo "Missing dependencies for $(PYTHON). Run: make venv"; exit 1; }
 	@PYGAME_HIDE_SUPPORT_PROMPT=1 $(PYTHON) -m xpire run "$(ROM)"
+
+# Watch a bot play the first wave. Usage: make bot_invaders ROM=path/to/invaders.com
+bot_invaders:
+	@test -f "$(ROM)" || { echo "ROM not found: $(ROM) (use: make bot_invaders ROM=path/to/rom)"; exit 1; }
+	@$(PYTHON) -c "import pygame, xpire" 2>/dev/null || { echo "Missing dependencies for $(PYTHON). Run: make venv"; exit 1; }
+	@$(PYTHON) scripts/invaders_bot.py "$(ROM)"

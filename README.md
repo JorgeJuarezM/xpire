@@ -37,6 +37,7 @@ make test_roms   # download the 8080 diagnostic ROMs used by the integration tes
 make test_slow   # also run CPUTEST
 make lint
 make run_invaders ROM=path/to/invaders.rom
+make bot_invaders ROM=path/to/invaders.rom   # watch a bot clear the first wave
 ```
 
 ## Feel free to contribute or contact me about this project jjuarez007@gmail.com
