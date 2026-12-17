@@ -91,6 +91,18 @@ class TestCli(unittest.TestCase):
         self.sound_player.assert_not_called()
         self.assertIsNone(scene.sound_board.player)
 
+    @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_debug(self, game_manager):
+        result = self.invoke("run", "--debug", self.rom)
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertTrue(game_manager.call_args.kwargs["debug"])
+
+    @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_without_debug(self, game_manager):
+        self.invoke("run", self.rom)
+        self.assertFalse(game_manager.call_args.kwargs["debug"])
+
     def test_pygame_banner_is_hidden(self):
         env = {k: v for k, v in os.environ.items() if k != "PYGAME_HIDE_SUPPORT_PROMPT"}
         completed = subprocess.run(
