@@ -52,6 +52,17 @@ class UnknownOpcode(BaseException):
         super().__init__(f"Unknown opcode: 0x{opcode:02x}")
 
 
+class DuplicateOpcode(BaseException):
+    """
+    Raised when a CPU class defines the same opcode twice.
+    """
+
+    def __init__(self, opcode: int, cpu_name: str):
+        self.opcode = opcode
+        self.cpu_name = cpu_name
+        super().__init__(f"Duplicate opcode in {cpu_name}: 0x{opcode:02x}")
+
+
 class RomNotFound(BaseException):
     """
     Raised when the ROM file does not exist.

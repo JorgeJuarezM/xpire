@@ -67,7 +67,7 @@ class TestUndocumentedOpcodes(unittest.TestCase):
 
     def test_unknown_opcode_raises_domain_exception(self):
         unregistered = 0x100
-        self.assertNotIn(unregistered, InstructionManager.instructions)
+        self.assertNotIn(unregistered, Intel8080.instructions)
 
         with self.assertRaises(UnknownOpcode) as context:
             InstructionManager.execute(unregistered, Intel8080())

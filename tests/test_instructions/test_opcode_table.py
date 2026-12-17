@@ -10,7 +10,6 @@ decorator in that same PR.
 import unittest
 
 from xpire.cpus.intel_8080 import Intel8080
-from xpire.instructions.manager import InstructionManager
 
 # Cycles for every opcode. For conditional CALL and RET this is the value
 # when the condition is NOT met; when it is met they take 6 more cycles.
@@ -85,7 +84,7 @@ class TestOpcodeTable(unittest.TestCase):
         self.assertEqual(len(OPCODE_CYCLES), 0x100)
 
     def test_all_opcodes_are_implemented(self):
-        missing = sorted(set(range(0x100)) - set(InstructionManager.instructions))
+        missing = sorted(set(range(0x100)) - set(Intel8080.instructions))
         self.assertEqual(
             missing,
             [],
