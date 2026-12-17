@@ -28,6 +28,10 @@ class TestCli(unittest.TestCase):
         self.rom = os.path.join(self.directory.name, "rom.bin")
         with open(self.rom, "wb") as f:
             f.write(bytes([0x00, 0x76]))  # NOP ; HLT
+        # Never open the real audio device in tests.
+        patcher = unittest.mock.patch("xpire.cli.SoundPlayer")
+        self.sound_player = patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         self.directory.cleanup()
@@ -68,6 +72,24 @@ class TestCli(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, result.output)
         scene = game_manager.call_args.args[0]
         self.assertIsInstance(scene, cli.MACHINES["XPIRE"].scene)
+
+    @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_plays_sound_by_default(self, game_manager):
+        result = self.invoke("run", self.rom)
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        scene = game_manager.call_args.args[0]
+        self.sound_player.assert_called_once_with()
+        self.assertIs(scene.sound_board.player, self.sound_player.return_value)
+
+    @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_no_sound(self, game_manager):
+        result = self.invoke("run", "--no-sound", self.rom)
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        scene = game_manager.call_args.args[0]
+        self.sound_player.assert_not_called()
+        self.assertIsNone(scene.sound_board.player)
 
     def test_pygame_banner_is_hidden(self):
         env = {k: v for k, v in os.environ.items() if k != "PYGAME_HIDE_SUPPORT_PROMPT"}
