@@ -278,6 +278,42 @@ class TestSpaceInvadersScene(ColorBaseTest):
             [c.args[0] for c in player.play.call_args_list], ["shot", "fleet1"]
         )
 
+    @unittest.mock.patch("xpire.scenes.space_invaders.CYCLES_PER_LINE", 8)
+    @unittest.mock.patch("xpire.scenes.space_invaders.SCREEN_HEIGHT", 2)
+    def test_step_instruction_walks_lines_and_frames(self):
+        # NOPs (4 cycles): two per line, two lines per frame.
+        self.scene.handle_interrupts = unittest.mock.Mock()
+
+        results = [self.scene.step_instruction() for _ in range(4)]
+
+        self.assertEqual(results, [False, False, False, True])
+        self.assertEqual(self.scene.cpu.PC, 4)
+        self.assertEqual(self.scene.frame_count, 1)
+        self.assertEqual(self.scene.line, 0)
+        self.assertEqual(self.scene.handle_interrupts.call_count, 2)
+
+    @unittest.mock.patch("xpire.scenes.space_invaders.CYCLES_PER_LINE", 8)
+    @unittest.mock.patch("xpire.scenes.space_invaders.SCREEN_HEIGHT", 2)
+    def test_run_frame_stops_and_resumes_at_the_same_point(self):
+        self.scene.handle_interrupts = unittest.mock.Mock()
+
+        completed = self.scene.run_frame(should_stop=lambda: self.scene.cpu.PC == 3)
+        self.assertFalse(completed)
+        self.assertEqual((self.scene.cpu.PC, self.scene.line), (3, 1))
+
+        self.assertTrue(self.scene.run_frame())
+        self.assertEqual(self.scene.cpu.PC, 4)
+        self.assertEqual(self.scene.frame_count, 1)
+        # Line 1 was started once, not again when resuming.
+        self.assertEqual(self.scene.handle_interrupts.call_count, 2)
+
+    def test_step_instruction_after_the_line_budget_moves_on(self):
+        self.scene.line_started = True
+        self.scene.cpu.cycles = 10**6
+        self.assertFalse(self.scene.step_instruction())
+        self.assertEqual(self.scene.cpu.PC, 0)
+        self.assertEqual(self.scene.line, 1)
+
     def test_get_ink_color(self):
         color = self.scene.get_ink_color()
         self._test_colors(color)
