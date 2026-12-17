@@ -5,6 +5,7 @@ import pygame
 from xpire.cpus.intel_8080 import Intel8080
 from xpire.devices.bus import Bus
 from xpire.devices.device import Device, P1Controls, Shifter
+from xpire.devices.sound import SOUND_PORT_1, SOUND_PORT_2, SoundBoard
 from xpire.engine import GameScene
 from xpire.exceptions import RomNotFound, RomTooLarge
 
@@ -47,6 +48,11 @@ class SpaceInvadersScene(GameScene):
         self.cpu.bus.add_device(Bus.Address.P1_CONTROLLER, self.p1_controller)
         self.cpu.bus.add_device(Bus.Address.P2_CONTROLLER, Device())
         self.cpu.bus.add_device(Bus.Address.DUMMY_DEVICE, Device())
+        # Silent until a player is attached: sound_board.player = SoundPlayer()
+        self.sound_board = SoundBoard()
+        self.cpu.bus.add_device(Bus.Address.SOUND, self.sound_board)
+        self.cpu.bus.write_mapping[SOUND_PORT_1] = Bus.Address.SOUND
+        self.cpu.bus.write_mapping[SOUND_PORT_2] = Bus.Address.SOUND
         # RGB framebuffer shared with self.surface: writing a line of bytes
         # updates the surface without per-pixel calls.
         self.framebuffer = bytearray(SCREEN_HEIGHT * FRAME_ROW_SIZE)

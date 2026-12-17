@@ -16,6 +16,7 @@ class Bus:
         P1_CONTROLLER = 0x01
         P2_CONTROLLER = 0x02
         BACKGROUND_COLOR = 0x03
+        SOUND = 0x04
         DUMMY_DEVICE = 0xFF
 
     def __init__(self):
