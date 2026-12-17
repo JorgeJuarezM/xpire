@@ -3,7 +3,7 @@ import pygame
 from xpire.constants import Colors
 from xpire.scenes.space_invaders import SCREEN_WIDTH, SpaceInvadersScene
 
-COLOR_PALETE = [
+COLOR_PALETTE = [
     Colors.BLACK,
     Colors.RED,
     Colors.GREEN,
@@ -16,7 +16,7 @@ class XpireScene(SpaceInvadersScene):
     def get_background_color(self):
         color_index = self.cpu.memory[0x4000]
         try:
-            return COLOR_PALETE[color_index]
+            return COLOR_PALETTE[color_index]
         except IndexError:
             return super().get_background_color()
 

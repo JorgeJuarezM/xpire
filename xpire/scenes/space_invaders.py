@@ -18,6 +18,14 @@ SCREEN_FREQUENCY = 60
 CPU_FREQUENCY = 2000000
 CYCLES_PER_LINE = CPU_FREQUENCY // SCREEN_FREQUENCY // SCREEN_HEIGHT
 
+# The video hardware raises two interrupts per frame: RST 1 when the beam
+# reaches the middle of the screen and RST 2 at the end of the frame
+# (vertical blank).
+MID_SCREEN_LINE = 96
+MID_SCREEN_INTERRUPT = 0xCF  # RST 1
+END_SCREEN_LINE = 224
+END_SCREEN_INTERRUPT = 0xD7  # RST 2
+
 
 class SpaceInvadersScene(GameScene):
 
@@ -25,10 +33,10 @@ class SpaceInvadersScene(GameScene):
         super().__init__()
         self.cpu = Intel8080()
         self.p1_controller = P1Controls()
-        self.cpu.bus.add_device(Bus.Addresss.SHIFTER, Shifter())
-        self.cpu.bus.add_device(Bus.Addresss.P1_CONTROLLER, self.p1_controller)
-        self.cpu.bus.add_device(Bus.Addresss.P2_CONTROLLER, Device())
-        self.cpu.bus.add_device(Bus.Addresss.DUMMY_DEVICE, Device())
+        self.cpu.bus.add_device(Bus.Address.SHIFTER, Shifter())
+        self.cpu.bus.add_device(Bus.Address.P1_CONTROLLER, self.p1_controller)
+        self.cpu.bus.add_device(Bus.Address.P2_CONTROLLER, Device())
+        self.cpu.bus.add_device(Bus.Address.DUMMY_DEVICE, Device())
         self.surface = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
 
     def load_rom(self, program_path: str) -> None:
@@ -67,10 +75,10 @@ class SpaceInvadersScene(GameScene):
 
     def handle_interrupts(self, line_number=0):
         line_number += 1
-        if line_number == 96:
-            self.cpu.execute_interrupt(0xCF)
-        if line_number == 224:
-            self.cpu.execute_interrupt(0xD7)
+        if line_number == MID_SCREEN_LINE:
+            self.cpu.execute_interrupt(MID_SCREEN_INTERRUPT)
+        if line_number == END_SCREEN_LINE:
+            self.cpu.execute_interrupt(END_SCREEN_INTERRUPT)
 
     def draw_line(self, line):
         counter = line * SCREEN_LINE_SIZE

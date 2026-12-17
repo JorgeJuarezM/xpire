@@ -3,10 +3,6 @@ Utility functions for the CPU emulator.
 """
 
 
-def reset_value_if_overflow(value: int, max_size: int) -> int:
-    return value & max_size
-
-
 def join_bytes(high_byte: int, low_byte: int) -> int:
     """
     Join two bytes into a 16-bit word.
@@ -39,31 +35,5 @@ def split_word(word: int) -> tuple[int, int]:
     return (word >> 0x08) & 0xFF, word & 0xFF
 
 
-def increment_bytes_pair(high_byte: int, low_byte: int) -> tuple[int, int]:
-    """
-    Increment a 16-bit word represented as two bytes by one.
-
-    This method takes two bytes representing a 16-bit word and increments
-    the word by one. The result is returned as a tuple of two bytes: the
-    high byte and the low byte.
-    """
-    value = join_bytes(high_byte, low_byte)
-    value += 0x01
-    value = reset_value_if_overflow(value, 0xFFFF)
-    return split_word(value)
-
-
 def get_ls_nib(value: int) -> int:
     return value & 0x0F
-
-
-def get_ms_nib(value: int) -> int:
-    return (value >> 0x04) & 0x0F
-
-
-def get_complement_one(value: int) -> int:
-    return value ^ 0xFF
-
-
-def get_twos_complement(value: int) -> int:
-    return get_complement_one(value) + 0x01

@@ -1,50 +1,26 @@
-import tempfile
 import unittest
 import unittest.mock
-from unittest.mock import patch
 
-import pygame
 from faker import Faker
 
 from xpire.cpus.intel_8080 import Intel8080
-from xpire.machine import Machine
 
 fake = Faker()
 
 
-class MockScreen:
-    def __init__(self, *args, **kwargs):
-        pass
-
-    def render(self, cpu):
-        pass
-
-
-class MockPygameEventType:
-    def __init__(self, event):
-        self.event = event
-
-    @property
-    def type(self):
-        return self.event
-
-
-class MockPygameEvent:
-    def __init__(self, events=None):
-        if not events:
-            events = []
-        self.events = [MockPygameEventType(event) for event in events]
-
-    def get(self):
-        return self.events
+def run_until_halt(cpu: Intel8080, max_steps: int = 1000) -> None:
+    """Execute instructions until HLT."""
+    for _ in range(max_steps):
+        if cpu.halted:
+            return
+        cpu.execute_instruction()
+    raise AssertionError(f"CPU did not halt after {max_steps} instructions")
 
 
 class TestIntel8080(unittest.TestCase):
 
-    @patch("xpire.machine.Screen", MockScreen)
     def setUp(self):
         self.cpu = Intel8080()
-        self.machine = Machine()
 
     def test_fetch_word(self):
         """
@@ -370,25 +346,25 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.flags.A, True)
 
     def test_compare_register_with_accumulator(self):
-        self.machine.cpu.memory[0x0000] = 0x0E  # MVI C, 14h
-        self.machine.cpu.memory[0x0001] = 0x14
-        self.machine.cpu.memory[0x0002] = 0x3E  # MVI A, 14h
-        self.machine.cpu.memory[0x0003] = 0x14
-        self.machine.cpu.memory[0x0004] = 0xB9  # CMP C
-        self.machine.cpu.memory[0x0005] = 0x76  # HLT
+        self.cpu.memory[0x0000] = 0x0E  # MVI C, 14h
+        self.cpu.memory[0x0001] = 0x14
+        self.cpu.memory[0x0002] = 0x3E  # MVI A, 14h
+        self.cpu.memory[0x0003] = 0x14
+        self.cpu.memory[0x0004] = 0xB9  # CMP C
+        self.cpu.memory[0x0005] = 0x76  # HLT
 
-        self.machine.cpu.PC = 0x0000
+        self.cpu.PC = 0x0000
 
-        self.machine.run()
+        run_until_halt(self.cpu)
 
-        self.assertEqual(self.machine.cpu.registers.C, 0x14)
-        self.assertEqual(self.machine.cpu.registers.A, 0x14)
+        self.assertEqual(self.cpu.registers.C, 0x14)
+        self.assertEqual(self.cpu.registers.A, 0x14)
 
-        self.assertEqual(self.machine.cpu.flags.S, False)
-        self.assertEqual(self.machine.cpu.flags.Z, True)
-        self.assertEqual(self.machine.cpu.flags.P, True)
-        self.assertEqual(self.machine.cpu.flags.C, False)
-        self.assertEqual(self.machine.cpu.flags.A, True)
+        self.assertEqual(self.cpu.flags.S, False)
+        self.assertEqual(self.cpu.flags.Z, True)
+        self.assertEqual(self.cpu.flags.P, True)
+        self.assertEqual(self.cpu.flags.C, False)
+        self.assertEqual(self.cpu.flags.A, True)
 
     def test_compare_register_with_accumulator_opposite(self):
         self.cpu.registers.A = 0x14
@@ -429,29 +405,29 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.SP, 0x0000)
 
     def test_compare_register_with_memory(self):
-        self.machine.cpu.memory[0x0000] = 0x26  # MVI H, FFh
-        self.machine.cpu.memory[0x0001] = 0xFF
-        self.machine.cpu.memory[0x0002] = 0x2E  # MVI L, FFh
-        self.machine.cpu.memory[0x0003] = 0xFF
-        self.machine.cpu.memory[0x0004] = 0x3E  # MVI A, 14h
-        self.machine.cpu.memory[0x0005] = 0x14
-        self.machine.cpu.memory[0x0006] = 0x32  # STA FFFFh
-        self.machine.cpu.memory[0x0007] = 0xFF
-        self.machine.cpu.memory[0x0008] = 0xFF
-        self.machine.cpu.memory[0x0009] = 0xBE  # CMP M
-        self.machine.cpu.memory[0x000A] = 0x76  # HLT
+        self.cpu.memory[0x0000] = 0x26  # MVI H, FFh
+        self.cpu.memory[0x0001] = 0xFF
+        self.cpu.memory[0x0002] = 0x2E  # MVI L, FFh
+        self.cpu.memory[0x0003] = 0xFF
+        self.cpu.memory[0x0004] = 0x3E  # MVI A, 14h
+        self.cpu.memory[0x0005] = 0x14
+        self.cpu.memory[0x0006] = 0x32  # STA FFFFh
+        self.cpu.memory[0x0007] = 0xFF
+        self.cpu.memory[0x0008] = 0xFF
+        self.cpu.memory[0x0009] = 0xBE  # CMP M
+        self.cpu.memory[0x000A] = 0x76  # HLT
 
-        self.machine.PC = 0x0000
-        self.machine.run()
+        self.cpu.PC = 0x0000
+        run_until_halt(self.cpu)
 
-        self.assertEqual(self.machine.cpu.registers.A, 0x14)
-        self.assertEqual(self.machine.cpu.registers.HL, 0xFFFF)
+        self.assertEqual(self.cpu.registers.A, 0x14)
+        self.assertEqual(self.cpu.registers.HL, 0xFFFF)
 
-        self.assertEqual(self.machine.cpu.flags.S, False)
-        self.assertEqual(self.machine.cpu.flags.Z, True)
-        self.assertEqual(self.machine.cpu.flags.P, True)
-        self.assertEqual(self.machine.cpu.flags.C, False)
-        self.assertEqual(self.machine.cpu.flags.A, True)
+        self.assertEqual(self.cpu.flags.S, False)
+        self.assertEqual(self.cpu.flags.Z, True)
+        self.assertEqual(self.cpu.flags.P, True)
+        self.assertEqual(self.cpu.flags.C, False)
+        self.assertEqual(self.cpu.flags.A, True)
 
     def test_compare_register_with_memory_opposite(self):
         self.cpu.registers.A = 0x14
@@ -478,34 +454,6 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.flags.P, True)
         self.assertEqual(self.cpu.flags.C, False)
         self.assertEqual(self.cpu.flags.A, True)
-
-    @patch("xpire.machine.Screen", MockScreen)
-    @patch("xpire.machine.pygame.event", MockPygameEvent())
-    def test_machine_run(self):
-        rom_file = tempfile.NamedTemporaryFile(suffix=".com")
-        machine = Machine()
-        machine.load_rom(rom_file.name)
-        machine.cpu.memory[0x0000] = 0x76  # HLT
-        machine.cpu.cycles = 40000
-        machine.cpu.interrupts_enabled = True
-        machine.run()
-
-        self.assertTrue(machine.cpu.halted)
-
-    @patch("xpire.machine.Screen", MockScreen)
-    @patch("xpire.machine.pygame.event", MockPygameEvent())
-    def test_machine_invalid_rom(self):
-        rom_file = fake.file_name()
-        machine = Machine()
-        result = machine.load_rom(rom_file)
-        self.assertFalse(result)
-
-    @patch("xpire.machine.Screen", MockScreen)
-    @patch("xpire.machine.pygame.event", MockPygameEvent([pygame.QUIT]))
-    def test_machine_process_input(self):
-        machine = Machine()
-        machine.process_input()
-        self.assertFalse(machine.running)
 
     def test_decrement_register(self):
         self.cpu.registers.A = 0x14
@@ -539,20 +487,20 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.PC, 0x0002)
 
     def test_compare_register_with_immediate(self):
-        self.machine.cpu.memory[0x0000] = 0x3E  # MVI A, 14h
-        self.machine.cpu.memory[0x0001] = 0x14
-        self.machine.cpu.memory[0x0002] = 0xFE  # CPI 14h
-        self.machine.cpu.memory[0x0003] = 0x14
-        self.machine.cpu.memory[0x0004] = 0x76  # HLT
+        self.cpu.memory[0x0000] = 0x3E  # MVI A, 14h
+        self.cpu.memory[0x0001] = 0x14
+        self.cpu.memory[0x0002] = 0xFE  # CPI 14h
+        self.cpu.memory[0x0003] = 0x14
+        self.cpu.memory[0x0004] = 0x76  # HLT
 
-        self.machine.PC = 0x0000
-        self.machine.run()
+        self.cpu.PC = 0x0000
+        run_until_halt(self.cpu)
 
-        self.assertEqual(self.machine.cpu.flags.S, False)
-        self.assertEqual(self.machine.cpu.flags.Z, True)
-        self.assertEqual(self.machine.cpu.flags.P, True)
-        self.assertEqual(self.machine.cpu.flags.C, False)
-        self.assertEqual(self.machine.cpu.flags.A, True)
+        self.assertEqual(self.cpu.flags.S, False)
+        self.assertEqual(self.cpu.flags.Z, True)
+        self.assertEqual(self.cpu.flags.P, True)
+        self.assertEqual(self.cpu.flags.C, False)
+        self.assertEqual(self.cpu.flags.A, True)
 
     def test_return_if_not_carry(self):
         self.cpu.flags.C = False
