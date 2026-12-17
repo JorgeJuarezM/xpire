@@ -18,6 +18,8 @@ from xpire.debugger import view
 from xpire.debugger.protocol import STATE, Commands
 
 POLL_MS = 30
+DISASSEMBLY_COLUMNS = 38
+TEXT_PADDING = 8
 MEMORY_LINES = 12
 
 BACKGROUND = "#202020"
@@ -81,7 +83,7 @@ class DebuggerWindow:
             insertbackground=FOREGROUND,
             borderwidth=0,
             highlightthickness=0,
-            padx=8,
+            padx=TEXT_PADDING,
             pady=6,
             wrap="none",
             cursor="arrow",
@@ -123,11 +125,18 @@ class DebuggerWindow:
         body = tk.Frame(self.root, background=BACKGROUND)
         body.pack(side="top", fill="both", expand=True, padx=8)
 
-        left = tk.Frame(body, background=BACKGROUND)
-        left.pack(side="left", fill="both", expand=True)
+        # Fixed width in pixels: the panes must not move when a label or the
+        # disassembly title changes length (it read as the window shaking).
+        left = tk.Frame(
+            body,
+            background=BACKGROUND,
+            width=self.font.measure("0" * DISASSEMBLY_COLUMNS) + 2 * TEXT_PADDING,
+        )
+        left.pack_propagate(False)
+        left.pack(side="left", fill="y")
         self.disassembly_title = self._label(left, "Disassembly")
         self.disassembly_title.pack(fill="x")
-        self.disassembly = self._text(left, height=37, width=38)
+        self.disassembly = self._text(left, height=37, width=DISASSEMBLY_COLUMNS)
         self.disassembly.pack(fill="both", expand=True)
         self.disassembly.tag_configure(
             "current", background=CURRENT, foreground="#000000"
@@ -141,7 +150,7 @@ class DebuggerWindow:
         self.disassembly.bind("<Double-Button-1>", self.on_double_click)
 
         right = tk.Frame(body, background=BACKGROUND)
-        right.pack(side="left", fill="both", padx=(8, 0))
+        right.pack(side="left", fill="both", expand=True, padx=(8, 0))
 
         self._label(right, "Registers").pack(fill="x")
         self.registers = self._text(right, height=3, width=24)
