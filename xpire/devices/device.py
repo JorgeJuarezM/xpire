@@ -1,5 +1,7 @@
 from typing import Optional
 
+from xpire.exceptions import InvalidWritePort
+
 
 class Device:
 
@@ -42,7 +44,7 @@ class Shifter(Device):
         elif port == 0x04:
             self._value = (self._value >> 8) | (value << 7)
         else:
-            raise Exception(f"Invalid port {port}")
+            raise InvalidWritePort(port)
 
     def read(self):
         return (self._value >> self._offset) & 0xFF
