@@ -30,7 +30,7 @@ class TestView(unittest.TestCase):
         running = dict(self.state, paused=False, frame=5617, line=140)
         self.assertEqual(
             view.format_disassembly_title(running),
-            "Disassembly (running · frame 5617 · line 140)",
+            "Disassembly · running · line 140",
         )
 
     def test_registers(self):

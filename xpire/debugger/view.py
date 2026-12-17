@@ -38,7 +38,8 @@ def format_disassembly(rows: List[Dict]) -> DisassemblyView:
 def format_disassembly_title(state: Dict) -> str:
     if state["paused"]:
         return "Disassembly"
-    return f"Disassembly (running · frame {state['frame']} · line {state['line']})"
+    # Short: it must fit the disassembly pane (the frame is in the status bar).
+    return f"Disassembly · running · line {state['line']}"
 
 
 def format_registers(registers: Dict[str, int]) -> List[str]:
