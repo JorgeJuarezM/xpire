@@ -12,6 +12,8 @@ SCREEN_WIDTH = 256
 SCREEN_HEIGHT = 224
 SCREEN_LINE_SIZE = 32
 VIDEO_MEMORY_BASE = 0x2400
+BYTES_PER_PIXEL = 3  # RGB
+FRAME_ROW_SIZE = SCREEN_WIDTH * BYTES_PER_PIXEL
 MEMORY_SIZE = 0x10000  # 64 KB address space
 
 # Memory map: 8 KB of ROM (0x0000-0x1FFF) and 8 KB of RAM (0x2000-0x3FFF).
@@ -45,7 +47,13 @@ class SpaceInvadersScene(GameScene):
         self.cpu.bus.add_device(Bus.Address.P1_CONTROLLER, self.p1_controller)
         self.cpu.bus.add_device(Bus.Address.P2_CONTROLLER, Device())
         self.cpu.bus.add_device(Bus.Address.DUMMY_DEVICE, Device())
-        self.surface = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+        # RGB framebuffer shared with self.surface: writing a line of bytes
+        # updates the surface without per-pixel calls.
+        self.framebuffer = bytearray(SCREEN_HEIGHT * FRAME_ROW_SIZE)
+        self.surface = pygame.image.frombuffer(
+            self.framebuffer, (SCREEN_WIDTH, SCREEN_HEIGHT), "RGB"
+        )
+        self._pixel_tables = {}
 
     def load_rom(self, program_path: str) -> None:
         """
@@ -88,27 +96,41 @@ class SpaceInvadersScene(GameScene):
         if line_number == END_SCREEN_LINE:
             self.cpu.execute_interrupt(END_SCREEN_INTERRUPT)
 
+    def pixel_table(self, background, ink) -> list:
+        """
+        Return the RGB bytes of the 8 pixels of every video memory byte
+        (bit 0 is the leftmost pixel), for the given colors.
+        """
+        key = (tuple(background), tuple(ink))
+        table = self._pixel_tables.get(key)
+        if table is None:
+            background_pixel, ink_pixel = bytes(key[0]), bytes(key[1])
+            table = [
+                b"".join(
+                    ink_pixel if value >> bit & 1 else background_pixel
+                    for bit in range(8)
+                )
+                for value in range(0x100)
+            ]
+            self._pixel_tables[key] = table
+        return table
+
     def draw_line(self, line):
-        counter = line * SCREEN_LINE_SIZE
-        memory_base = VIDEO_MEMORY_BASE + counter
-        for value in self.cpu.memory[memory_base : memory_base + SCREEN_LINE_SIZE]:
-            x = counter % SCREEN_LINE_SIZE
-            y = counter // SCREEN_LINE_SIZE
-            for i in range(8):
-                if value & (1 << i):
-                    self.surface.set_at((x * 8 + i, y), self.get_ink_color())
-            counter += 1
+        """Draw a screen line from video memory, with the current colors."""
+        table = self.pixel_table(self.get_background_color(), self.get_ink_color())
+        memory_base = VIDEO_MEMORY_BASE + line * SCREEN_LINE_SIZE
+        video_line = self.cpu.memory[memory_base : memory_base + SCREEN_LINE_SIZE]
+        start = line * FRAME_ROW_SIZE
+        self.framebuffer[start : start + FRAME_ROW_SIZE] = b"".join(
+            map(table.__getitem__, video_line)
+        )
 
     def get_frame(self):
         return pygame.transform.rotate(self.surface, 90)
 
-    def clear_screen(self):
-        self.surface.fill(self.get_background_color())
-
     def update(self) -> pygame.surface.Surface:
         """Update the game state."""
         self.handle_events()
-        self.clear_screen()
 
         cycles = CYCLES_PER_LINE
         for line_number in range(SCREEN_HEIGHT):

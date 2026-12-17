@@ -4,6 +4,7 @@ import unittest.mock
 from faker import Faker
 
 from xpire.cpus.intel_8080 import Intel8080
+from xpire.exceptions import UnknownOpcode
 
 fake = Faker()
 
@@ -30,6 +31,35 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.memory[0x4000], 0x34)
         self.assertEqual(self.cpu.read_memory_byte(0x0000), 0x56)
         self.assertEqual(self.cpu.read_memory_byte(0x14000), 0x34)
+
+    def test_execute_instruction_unknown_opcode_raises(self):
+        self.cpu.instructions = {}
+        self.cpu.memory[0x0000] = 0x00
+
+        with self.assertRaises(UnknownOpcode) as context:
+            self.cpu.execute_instruction()
+
+        self.assertEqual(context.exception.opcode, 0x00)
+        self.assertEqual(self.cpu.PC, 0x0001)
+
+    def test_fetch_word_wraps_around_the_address_space(self):
+        self.cpu.PC = 0xFFFF
+        self.cpu.memory[0xFFFF] = 0x34
+        self.cpu.memory[0x0000] = 0x12
+
+        self.assertEqual(self.cpu.fetch_word(), 0x1234)
+        self.assertEqual(self.cpu.PC, 0x0001)
+
+    def test_fetch_follows_the_address_mask(self):
+        self.cpu.address_mask = 0x3FFF
+        self.cpu.memory[0x0010] = 0x42
+        self.cpu.memory[0x0011] = 0x99
+        self.cpu.PC = 0x4010
+
+        self.assertEqual(self.cpu.fetch_byte(), 0x42)
+        self.cpu.PC = 0x4010
+        self.assertEqual(self.cpu.fetch_word(), 0x9942)
+        self.assertEqual(self.cpu.PC, 0x4012)
 
     def test_fetch_word(self):
         """

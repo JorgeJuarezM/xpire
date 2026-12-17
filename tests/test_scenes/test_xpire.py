@@ -20,6 +20,15 @@ class TestXpireScene(ColorBaseTest):
 
         self.scene.get_background_color.assert_called_once()
 
+    def test_background_color_can_change_between_lines(self):
+        self.scene.cpu.bus.write(BACKGROUND_COLOR_PORT, 0x01)
+        self.scene.draw_line(0)
+        self.scene.cpu.bus.write(BACKGROUND_COLOR_PORT, 0x03)
+        self.scene.draw_line(1)
+
+        self.assertEqual(self.scene.surface.get_at((0, 0)), Colors.RED)
+        self.assertEqual(self.scene.surface.get_at((0, 1)), Colors.BLUE)
+
     def test_get_ink_color(self):
         color = self.scene.get_ink_color()
         self._test_colors(color)

@@ -34,6 +34,7 @@ class GameManager:
         self.scene = scene
         self.clock = pygame.time.Clock()
         self.screen = pygame.display.set_mode(self.screen_size)
+        self.debug_font = None  # created on first use, then reused
 
     def handle_events(self):
         for event in pygame.event.get():
@@ -45,7 +46,9 @@ class GameManager:
                     pygame.display.toggle_fullscreen()
 
     def print_debug_info(self) -> None:
-        my_font = pygame.font.Font(font_path(), 20)
+        if self.debug_font is None:
+            self.debug_font = pygame.font.Font(font_path(), 20)
+        my_font = self.debug_font
         offset = 500
 
         time_surface = my_font.render(
