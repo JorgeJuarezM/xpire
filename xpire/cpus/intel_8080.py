@@ -30,8 +30,11 @@ class Intel8080(CPU):
         Store a byte in memory at the specified address.
 
         This method takes a 16-bit address and an 8-bit value, and stores the value in memory at the specified address.
+        The address is masked with the machine's address mask. Writes to the ROM area are ignored, as on the hardware.
         """
-        address = address & 0xFFFF
+        address = address & self.address_mask
+        if address < self.rom_size:
+            return
         self.memory[address] = value & 0xFF
 
     def _push(self, high_byte, low_byte) -> None:

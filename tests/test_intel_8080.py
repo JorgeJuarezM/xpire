@@ -22,6 +22,15 @@ class TestIntel8080(unittest.TestCase):
     def setUp(self):
         self.cpu = Intel8080()
 
+    def test_default_memory_map_is_flat_writable_ram(self):
+        self.cpu.write_memory_byte(0x0000, 0x12)
+        self.cpu.write_memory_byte(0x4000, 0x34)
+        self.cpu.write_memory_byte(0x10000, 0x56)  # wraps to 0x0000
+
+        self.assertEqual(self.cpu.memory[0x4000], 0x34)
+        self.assertEqual(self.cpu.read_memory_byte(0x0000), 0x56)
+        self.assertEqual(self.cpu.read_memory_byte(0x14000), 0x34)
+
     def test_fetch_word(self):
         """
         Test fetching a 16-bit word from memory.

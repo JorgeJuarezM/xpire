@@ -68,6 +68,40 @@ class TestSpaceInvadersScene(ColorBaseTest):
         self.assertEqual(self.scene.cpu.memory[0x1FFF], 0xFF)
         self.assertEqual(bytes(self.scene.cpu.memory[0x2000:]), bytes(0x10000 - 0x2000))
 
+    def test_rom_is_read_only(self):
+        self.scene.cpu.memory[0x1FFF] = 0xAA
+        self.scene.cpu.write_memory_byte(0x0000, 0x12)
+        self.scene.cpu.write_memory_byte(0x1FFF, 0x34)
+
+        self.assertEqual(self.scene.cpu.memory[0x0000], 0x00)
+        self.assertEqual(self.scene.cpu.memory[0x1FFF], 0xAA)
+
+    def test_ram_is_writable(self):
+        self.scene.cpu.write_memory_byte(0x2000, 0x12)
+        self.scene.cpu.write_memory_byte(0x3FFF, 0x34)
+
+        self.assertEqual(self.scene.cpu.read_memory_byte(0x2000), 0x12)
+        self.assertEqual(self.scene.cpu.read_memory_byte(0x3FFF), 0x34)
+
+    def test_writes_above_0x4000_mirror_ram(self):
+        self.scene.cpu.write_memory_byte(0x6000, 0x12)
+        self.scene.cpu.write_memory_byte(0xFFFF, 0x34)
+
+        self.assertEqual(self.scene.cpu.memory[0x2000], 0x12)
+        self.assertEqual(self.scene.cpu.memory[0x3FFF], 0x34)
+
+    def test_writes_to_rom_mirror_are_ignored(self):
+        self.scene.cpu.write_memory_byte(0x4000, 0x12)
+        self.assertEqual(self.scene.cpu.memory[0x0000], 0x00)
+
+    def test_reads_above_0x4000_mirror_rom_and_ram(self):
+        self.scene.cpu.memory[0x0010] = 0x12
+        self.scene.cpu.memory[0x2010] = 0x34
+
+        self.assertEqual(self.scene.cpu.read_memory_byte(0x4010), 0x12)
+        self.assertEqual(self.scene.cpu.read_memory_byte(0xE010), 0x34)
+        self.assertEqual(self.scene.cpu.read_memory_word(0x7FFF), 0x0000)
+
     def test_handle_events_no_key_pressed(self):
         self.scene.p1_controller.write = unittest.mock.Mock()
 

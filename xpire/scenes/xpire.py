@@ -1,7 +1,13 @@
 import pygame
 
 from xpire.constants import Colors
+from xpire.devices.bus import Bus
+from xpire.devices.device import Device
 from xpire.scenes.space_invaders import SCREEN_WIDTH, SpaceInvadersScene
+
+# Output port that selects the background color (an index into
+# COLOR_PALETTE). Space Invaders does not use it.
+BACKGROUND_COLOR_PORT = 0x07
 
 COLOR_PALETTE = [
     Colors.BLACK,
@@ -13,8 +19,14 @@ COLOR_PALETTE = [
 
 
 class XpireScene(SpaceInvadersScene):
+    def __init__(self):
+        super().__init__()
+        self.background_color = Device()
+        self.cpu.bus.add_device(Bus.Address.BACKGROUND_COLOR, self.background_color)
+        self.cpu.bus.write_mapping[BACKGROUND_COLOR_PORT] = Bus.Address.BACKGROUND_COLOR
+
     def get_background_color(self):
-        color_index = self.cpu.memory[0x4000]
+        color_index = self.background_color.read()
         try:
             return COLOR_PALETTE[color_index]
         except IndexError:
