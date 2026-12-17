@@ -3,46 +3,50 @@ This module contains the exception classes used in the emulator.
 """
 
 
-class BaseException(Exception):
+class XpireError(Exception):
     """
-    Base class for all exceptions.
+    Base class for all the emulator's exceptions.
+
+    Catch it to handle any expected emulator error (invalid ROM, unknown
+    opcode, ...).
     """
 
     def __init__(self, message):
         """
-        Initialize a new BaseException with a given message.
+        Initialize a new XpireError with a given message.
 
         Args:
             message: the message to associate with the exception.
         """
+        super().__init__(message)
         self.message = message
 
 
-class InvalidReadPort(BaseException):
+class InvalidReadPort(XpireError):
     def __init__(self, port: int):
         message = f"Invalid read port: {port}"
         super().__init__(message)
 
 
-class InvalidWritePort(BaseException):
+class InvalidWritePort(XpireError):
     def __init__(self, port: int):
         message = f"Invalid write port: {port}"
         super().__init__(message)
 
 
-class InvalidReadAddress(BaseException):
+class InvalidReadAddress(XpireError):
     def __init__(self, address: int):
         message = f"Invalid read address: {address}"
         super().__init__(message)
 
 
-class InvalidWriteAddress(BaseException):
+class InvalidWriteAddress(XpireError):
     def __init__(self, address: int):
         message = f"Invalid write address: {address}"
         super().__init__(message)
 
 
-class UnknownOpcode(BaseException):
+class UnknownOpcode(XpireError):
     """
     Raised when the CPU fetches an opcode that has no registered handler.
     """
@@ -52,7 +56,7 @@ class UnknownOpcode(BaseException):
         super().__init__(f"Unknown opcode: 0x{opcode:02x}")
 
 
-class DuplicateOpcode(BaseException):
+class DuplicateOpcode(XpireError):
     """
     Raised when a CPU class defines the same opcode twice.
     """
@@ -63,7 +67,7 @@ class DuplicateOpcode(BaseException):
         super().__init__(f"Duplicate opcode in {cpu_name}: 0x{opcode:02x}")
 
 
-class RomNotFound(BaseException):
+class RomNotFound(XpireError):
     """
     Raised when the ROM file does not exist.
     """
@@ -73,7 +77,7 @@ class RomNotFound(BaseException):
         super().__init__(f"ROM not found: {path}")
 
 
-class RomTooLarge(BaseException):
+class RomTooLarge(XpireError):
     """
     Raised when the ROM does not fit in the CPU address space.
     """

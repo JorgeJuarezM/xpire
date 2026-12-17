@@ -14,7 +14,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import click  # noqa: E402
 
 from xpire.engine import GameManager, GameScene  # noqa: E402
-from xpire.exceptions import BaseException as XpireError  # noqa: E402
+from xpire.exceptions import XpireError  # noqa: E402
 from xpire.scenes.space_invaders import SpaceInvadersScene  # noqa: E402
 from xpire.scenes.xpire import XpireScene  # noqa: E402
 

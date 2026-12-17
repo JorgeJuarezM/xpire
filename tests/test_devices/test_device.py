@@ -8,6 +8,7 @@ import unittest.mock
 from faker import Faker
 
 from xpire.devices.device import Device, P1Controls, Shifter
+from xpire.exceptions import InvalidWritePort
 
 fake = Faker()
 
@@ -71,5 +72,6 @@ class TestSpaceInvadersScene(unittest.TestCase):
 
     def test_shifter_invalid_port(self):
         shifter = Shifter()
-        with self.assertRaises(Exception):
+        with self.assertRaises(InvalidWritePort) as context:
             shifter.write(0x01, 0x05)
+        self.assertEqual(context.exception.message, "Invalid write port: 5")
