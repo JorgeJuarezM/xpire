@@ -13,6 +13,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 import click  # noqa: E402
 
+from xpire.audio import SoundPlayer  # noqa: E402
 from xpire.engine import GameManager, GameScene  # noqa: E402
 from xpire.exceptions import XpireError  # noqa: E402
 from xpire.scenes.space_invaders import SpaceInvadersScene  # noqa: E402
@@ -75,11 +76,19 @@ def machines() -> None:
     help="The machine to run the program on. "
     "Run `xpire machines` for a list of available machines.",
 )
-def run(program_file: str, machine: str) -> None:
+@click.option(
+    "--sound/--no-sound",
+    default=True,
+    show_default=True,
+    help="Play the machine's sound effects.",
+)
+def run(program_file: str, machine: str, sound: bool) -> None:
     """Run an Intel 8080 program from a file."""
     try:
         scene = MACHINES[machine.upper()].scene()
         scene.load_rom(program_file)
+        if sound:
+            scene.sound_board.player = SoundPlayer()
         GameManager(scene).start()
     except XpireError as error:
         # Expected emulator errors (invalid ROM, unknown opcode, ...) are

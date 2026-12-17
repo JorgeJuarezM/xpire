@@ -267,6 +267,17 @@ class TestSpaceInvadersScene(ColorBaseTest):
         frame = self.scene.get_frame()
         self.assertEqual(frame.get_size(), (224, 256))
 
+    def test_sound_ports_are_routed_to_the_sound_board(self):
+        player = unittest.mock.Mock()
+        self.scene.sound_board.player = player
+
+        self.scene.cpu.bus.write(0x03, 0x20 | 0x02)  # amplifier on + shot
+        self.scene.cpu.bus.write(0x05, 0x01)  # fleet tone 1
+
+        self.assertEqual(
+            [c.args[0] for c in player.play.call_args_list], ["shot", "fleet1"]
+        )
+
     def test_get_ink_color(self):
         color = self.scene.get_ink_color()
         self._test_colors(color)

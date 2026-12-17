@@ -13,7 +13,8 @@ emulated RAM and drives input port 1, the same port the keyboard uses:
 RAM addresses follow the Computer Archeology disassembly of Space Invaders.
 
 Usage:
-    python scripts/invaders_bot.py ROM [--headless] [--max-frames N] [--shots DIR]
+    python scripts/invaders_bot.py ROM [--headless] [--no-sound] [--max-frames N]
+        [--shots DIR]
 
 Exit status: 0 wave cleared, 1 game over, 2 window closed, 3 frame limit.
 """
@@ -27,6 +28,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 import pygame  # noqa: E402
 
+from xpire.audio import SoundPlayer  # noqa: E402
 from xpire.scenes.space_invaders import (  # noqa: E402
     SCREEN_HEIGHT,
     SCREEN_LINE_SIZE,
@@ -181,6 +183,9 @@ def parse_args(argv):
     parser.add_argument(
         "--headless", action="store_true", help="run without a window, at full speed"
     )
+    parser.add_argument(
+        "--no-sound", action="store_true", help="mute the sound effects"
+    )
     parser.add_argument("--max-frames", type=int, default=20000)
     parser.add_argument("--shots", help="save a screenshot every 600 frames here")
     return parser.parse_args(argv)
@@ -194,6 +199,8 @@ def main(argv=None) -> int:
     pygame.init()
     scene = BotScene()
     scene.load_rom(args.rom)
+    if not args.headless and not args.no_sound:
+        scene.sound_board.player = SoundPlayer()
     clock = pygame.time.Clock()
     screen = None
     if not args.headless:

@@ -28,6 +28,17 @@ and `0x4000-0xFFFF` mirroring `0x0000-0x3FFF`. Writes to the ROM are ignored.
 On `XPIRE`, a program selects the background color with `OUT 07h`
 (0 black, 1 red, 2 green, 3 blue).
 
+### Sound
+
+Both machines emulate the Space Invaders sound board on output ports 3 and 5
+(shot, explosions, the fleet's march, the UFO...). The effects are generated
+at start-up, so no sample files are needed. Bit 5 of port 3 turns the
+amplifier on; the game keeps it off in attract mode. Use `--no-sound` to mute:
+
+```
+xpire run --no-sound path/to/rom
+```
+
 ## Development
 
 ```
