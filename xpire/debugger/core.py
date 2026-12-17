@@ -58,17 +58,34 @@ class Debugger:
         # Do not stop again on the breakpoint we are resuming from.
         self._skip_breakpoint = True
 
-    def run(self) -> bool:
+    def run(self, until_line: Optional[int] = None) -> bool:
         """
-        Run one frame if not paused, stopping at breakpoints.
+        Run to the end of the frame if not paused, stopping at breakpoints.
+
+        With until_line, stop instead when the frame reaches that screen
+        line (still running, not paused); a later call finishes the frame.
+        This lets the session take snapshots at different points of the
+        frame: at its end the game is almost always at the same instruction.
 
         Returns:
             True if execution stopped at a breakpoint during this call.
         """
         if self.paused:
             return False
-        self.scene.handle_events()
-        if self.scene.run_frame(should_stop=self._at_breakpoint):
+        scene = self.scene
+        if scene.line == 0 and not scene.line_started:
+            scene.handle_events()  # once per frame, at its start
+        hit = False
+
+        def should_stop() -> bool:
+            nonlocal hit
+            if self._at_breakpoint():
+                hit = True
+                return True
+            return until_line is not None and scene.line >= until_line
+
+        scene.run_frame(should_stop=should_stop)
+        if not hit:
             return False
         self.paused = True
         self.reason = Reason.BREAKPOINT

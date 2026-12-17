@@ -25,6 +25,7 @@ PANEL = "#2a2a2a"
 FOREGROUND = "#e6e6e6"
 DIM = "#8a8a8a"
 CURRENT = "#5dd62c"  # the line at PC, as in the first debugger prototype
+RUNNING = "#5a5a5a"  # the line at PC in a snapshot taken while running
 BREAKPOINT = "#e5484d"
 SELECTED = "#3a3a3a"
 
@@ -124,11 +125,15 @@ class DebuggerWindow:
 
         left = tk.Frame(body, background=BACKGROUND)
         left.pack(side="left", fill="both", expand=True)
-        self._label(left, "Disassembly").pack(fill="x")
+        self.disassembly_title = self._label(left, "Disassembly")
+        self.disassembly_title.pack(fill="x")
         self.disassembly = self._text(left, height=37, width=38)
         self.disassembly.pack(fill="both", expand=True)
         self.disassembly.tag_configure(
             "current", background=CURRENT, foreground="#000000"
+        )
+        self.disassembly.tag_configure(
+            "running", background=RUNNING, foreground=FOREGROUND
         )
         self.disassembly.tag_configure("breakpoint", foreground=BREAKPOINT)
         self.disassembly.tag_configure("selected", background=SELECTED)
@@ -232,11 +237,14 @@ class DebuggerWindow:
 
     def poll(self):
         try:
+            changed = False
             while self.connection.poll():
                 kind, payload = self.connection.recv()
                 if kind == STATE:
                     self.state = payload
-            self.render()
+                    changed = True
+            if changed:  # redraw only when a new state arrived
+                self.render()
         except (EOFError, OSError):
             # The emulator is gone.
             self.close()
@@ -264,9 +272,11 @@ class DebuggerWindow:
             self.disassembly.tag_add("selected", f"{line}.0", f"{line}.end")
         if disassembly.current is not None:
             line = disassembly.current + 1
-            self.disassembly.tag_add("current", f"{line}.0", f"{line}.end")
+            tag = "current" if state["paused"] else "running"
+            self.disassembly.tag_add(tag, f"{line}.0", f"{line}.end")
             self.disassembly.see(f"{line}.0")
 
+        self.disassembly_title.configure(text=view.format_disassembly_title(state))
         self._fill(self.registers, view.format_registers(state["registers"]))
         self._fill(self.flags, [view.format_flags(state["flags"])])
         self._fill(self.stack, view.format_stack(state["stack"]))
