@@ -8,8 +8,8 @@ instructions.
 
 import xpire.instructions.common as OPCodes
 from xpire.cpus.abstract import AbstractCPU
-from xpire.decorators import increment_program_counter
 from xpire.devices.bus import Bus
+from xpire.exceptions import UnknownOpcode
 from xpire.flags import FlagsManager
 from xpire.instructions.manager import InstructionManager as manager
 from xpire.registers.intel_8080 import Registers
@@ -83,8 +83,16 @@ class CPU(AbstractCPU):
             self.cycles += self.HALTED_STEP_CYCLES
             return
 
-        opcode = self.fetch_byte()
-        manager.execute(opcode, self)
+        # Hot path: fetch and dispatch inline instead of calling fetch_byte()
+        # and manager.execute(), which costs two extra calls per instruction.
+        pc = self.PC
+        opcode = self.memory[pc & self.address_mask]
+        self.PC = (pc + 1) & 0xFFFF
+        try:
+            handler, registers = self.instructions[opcode]
+        except KeyError:
+            raise UnknownOpcode(opcode) from None
+        handler(self, *registers)
 
     def execute_interrupt(self, opcode: int) -> bool:
         """
@@ -106,16 +114,19 @@ class CPU(AbstractCPU):
         manager.execute(opcode, self)
         return True
 
-    @increment_program_counter()
     def fetch_byte(self) -> int:
         """
         Fetch a byte from memory at the current program counter (PC) and
         increment the PC by one after the fetch.
 
+        Memory is read directly, as read_memory_byte() does, to save a call.
+
         Returns:
             int: The value of the fetched byte.
         """
-        return self.read_memory_byte(self.PC)
+        pc = self.PC
+        self.PC = (pc + 1) & 0xFFFF
+        return self.memory[pc & self.address_mask]
 
     def fetch_word(self) -> int:
         """
@@ -129,9 +140,10 @@ class CPU(AbstractCPU):
         Returns:
             int: The value of the fetched word.
         """
-        addr_l = self.fetch_byte()
-        addr_h = self.fetch_byte()
-        return join_bytes(addr_h, addr_l)
+        pc = self.PC
+        self.PC = (pc + 2) & 0xFFFF
+        mask = self.address_mask
+        return self.memory[(pc + 1) & mask] << 8 | self.memory[pc & mask]
 
     def read_memory_byte(self, addr: int) -> int:
         """

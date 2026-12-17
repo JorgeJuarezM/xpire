@@ -38,6 +38,7 @@ make test_slow   # also run CPUTEST
 make lint
 make run_invaders ROM=path/to/invaders.rom
 make bot_invaders ROM=path/to/invaders.rom   # watch a bot clear the first wave
+make benchmark ROM=path/to/invaders.rom      # emulator speed in fps, without a window
 ```
 
 ## Feel free to contribute or contact me about this project jjuarez007@gmail.com

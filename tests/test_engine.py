@@ -48,6 +48,17 @@ class TestEngine(unittest.TestCase):
         mock_update.assert_called_once()
         mock_get.assert_called_once()
 
+    def test_print_debug_info_creates_the_font_once(self):
+        pygame.font.init()
+
+        with unittest.mock.patch(
+            "pygame.font.Font", wraps=pygame.font.Font
+        ) as font_class:
+            self.engine.print_debug_info()
+            self.engine.print_debug_info()
+
+        font_class.assert_called_once()
+
     def test_print_debug_info_uses_bundled_font(self):
         pygame.font.init()
         self.surface.fill((0, 0, 0))

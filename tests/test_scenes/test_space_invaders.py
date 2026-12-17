@@ -240,6 +240,33 @@ class TestSpaceInvadersScene(ColorBaseTest):
             self.assertEqual(self.scene.surface.get_at((i, 0)), Colors.RED)
             self.assertNotEqual(self.scene.surface.get_at((i, 1)), Colors.RED)
 
+    def test_draw_line_bit_0_is_the_leftmost_pixel(self):
+        self.scene.cpu.memory[0x2400 + 5 * 32] = 0b00000101
+        self.scene.draw_line(5)
+
+        lit = [x for x in range(8) if self.scene.surface.get_at((x, 5)) == Colors.WHITE]
+        self.assertEqual(lit, [0, 2])
+        self.assertEqual(self.scene.surface.get_at((1, 5)), Colors.BLACK)
+
+    def test_draw_line_maps_each_byte_to_8_pixels(self):
+        self.scene.cpu.memory[0x2400 + 31] = 0x80  # last byte of line 0
+        self.scene.draw_line(0)
+
+        self.assertEqual(self.scene.surface.get_at((255, 0)), Colors.WHITE)
+        self.assertEqual(self.scene.surface.get_at((247, 0)), Colors.BLACK)
+
+    def test_pixel_table_is_cached_per_color_pair(self):
+        table = self.scene.pixel_table(Colors.BLACK, Colors.WHITE)
+
+        self.assertIs(self.scene.pixel_table(Colors.BLACK, Colors.WHITE), table)
+        self.assertIsNot(self.scene.pixel_table(Colors.RED, Colors.WHITE), table)
+        self.assertEqual(len(table), 0x100)
+        self.assertEqual(table[0x01], bytes(Colors.WHITE) + bytes(Colors.BLACK) * 7)
+
+    def test_frame_is_rotated_to_portrait(self):
+        frame = self.scene.get_frame()
+        self.assertEqual(frame.get_size(), (224, 256))
+
     def test_get_ink_color(self):
         color = self.scene.get_ink_color()
         self._test_colors(color)
