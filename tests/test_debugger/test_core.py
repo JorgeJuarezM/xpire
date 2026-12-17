@@ -78,6 +78,24 @@ class TestDebuggerControl(unittest.TestCase):
         # The same frame was completed, not a new one started.
         self.assertEqual(self.scene.frame_count, 1)
 
+    def test_run_until_a_line_keeps_running(self):
+        self.debugger.resume()
+
+        self.assertFalse(self.debugger.run(until_line=100))
+        self.assertEqual(self.scene.line, 100)
+        self.assertEqual(self.scene.frame_count, 0)
+        self.assertFalse(self.debugger.paused)
+
+        self.assertFalse(self.debugger.run())  # finishes the same frame
+        self.assertEqual(self.scene.frame_count, 1)
+        self.scene.handle_events.assert_called_once()  # once per frame
+
+    def test_run_until_a_line_still_stops_at_breakpoints(self):
+        self.debugger.toggle_breakpoint(0x0006)
+        self.debugger.resume()
+        self.assertTrue(self.debugger.run(until_line=100))
+        self.assertEqual(self.debugger.reason, Reason.BREAKPOINT)
+
     def test_toggle_breakpoint(self):
         self.debugger.toggle_breakpoint(0x10005)
         self.assertEqual(self.debugger.breakpoints, {0x0005})

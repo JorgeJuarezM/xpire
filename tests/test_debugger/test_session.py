@@ -10,6 +10,7 @@ from tests.test_debugger.base import make_scene
 from xpire.debugger import session as session_module
 from xpire.debugger.protocol import STATE, Commands
 from xpire.debugger.session import (
+    SAMPLE_LINES,
     SNAPSHOT_EVERY_FRAMES,
     DebuggerSession,
     is_debuggable,
@@ -26,14 +27,19 @@ class TestSession(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.session = DebuggerSession(self.scene, self.ours)
+        self.addCleanup(self.window.close)
+        self.addCleanup(self.session.close)
 
     def receive_all(self):
+        """Read every state sent so far, reading while the sender finishes."""
         states = []
-        while self.window.poll():
-            kind, state = self.window.recv()
-            self.assertEqual(kind, STATE)
-            states.append(state)
-        return states
+        while True:
+            while self.window.poll(0.01):
+                kind, state = self.window.recv()
+                self.assertEqual(kind, STATE)
+                states.append(state)
+            if self.session.sender.flush(timeout=0) and not self.window.poll():
+                return states
 
     def command(self, *message):
         self.window.send(message)
@@ -77,17 +83,39 @@ class TestSession(unittest.TestCase):
     def test_running_sends_the_state_every_few_frames(self):
         self.receive_all()
         self.command(Commands.RESUME)
+        states = []
         for _ in range(SNAPSHOT_EVERY_FRAMES * 2):
             self.session.tick()
-        states = self.receive_all()
+            states += self.receive_all()
         self.assertEqual(len(states), 2)
         self.assertFalse(states[-1]["paused"])
+
+    def test_running_snapshots_are_taken_at_different_lines(self):
+        self.receive_all()
+        self.command(Commands.RESUME)
+        states = []
+        for _ in range(SNAPSHOT_EVERY_FRAMES * 4):
+            self.session.tick()
+            states += self.receive_all()
+
+        lines = [state["line"] for state in states]
+        self.assertEqual(len(lines), 4)
+        self.assertEqual(len(set(lines)), 4)
+        self.assertTrue(all(1 <= line < 224 for line in lines))
+        self.assertTrue(all(not state["paused"] for state in states))
+        # Each sampled frame is finished after the snapshot (+1: the tick
+        # that applied RESUME also ran a frame).
+        self.assertEqual(self.scene.frame_count, SNAPSHOT_EVERY_FRAMES * 4 + 1)
+
+    def test_sample_lines_visit_every_line(self):
+        lines = {self.session._next_sample_line() for _ in range(SAMPLE_LINES)}
+        self.assertEqual(lines, set(range(1, SAMPLE_LINES + 1)))
 
     def test_breakpoint_hit_sends_the_state(self):
         self.command(Commands.BREAKPOINT, 0x0006)
         # The same tick applies the command and runs until the breakpoint.
+        # Only the latest state is sent: the one at the breakpoint.
         states = self.command(Commands.RESUME)
-        self.assertEqual(len(states), 2)  # after the command, at the breakpoint
         self.assertEqual(states[-1]["reason"], "breakpoint")
         self.assertEqual(states[-1]["registers"]["PC"], 0x0006)
 
@@ -96,6 +124,7 @@ class TestSession(unittest.TestCase):
         self.assertEqual(self.scene.cpu.PC, 0x0000)
 
     def test_closing_the_window_lets_the_game_run(self):
+        self.receive_all()  # the first state was sent before closing
         self.window.close()
         self.session.tick()
 
@@ -107,8 +136,20 @@ class TestSession(unittest.TestCase):
     def test_broken_pipe_on_send_closes_the_session(self):
         connection = unittest.mock.Mock()
         connection.send.side_effect = BrokenPipeError
+        connection.poll.return_value = False
         session = DebuggerSession(self.scene, connection)
+        session.sender.flush()
+
+        self.assertTrue(session.sender.failed)
+        session.tick()
         self.assertTrue(session.closed)
+
+    def test_the_game_does_not_wait_for_a_window_that_is_not_reading(self):
+        self.command(Commands.RESUME)
+        # Nobody reads the window's end: far more data than the pipe holds.
+        for _ in range(SNAPSHOT_EVERY_FRAMES * 50):
+            self.session.tick()
+        self.assertEqual(self.scene.frame_count, SNAPSHOT_EVERY_FRAMES * 50 + 1)
 
     def test_close_terminates_the_window_process(self):
         process = unittest.mock.Mock()

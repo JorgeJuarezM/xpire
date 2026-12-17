@@ -35,6 +35,12 @@ def format_disassembly(rows: List[Dict]) -> DisassemblyView:
     return DisassemblyView(lines, addresses, current, breakpoints)
 
 
+def format_disassembly_title(state: Dict) -> str:
+    if state["paused"]:
+        return "Disassembly"
+    return f"Disassembly (running · frame {state['frame']} · line {state['line']})"
+
+
 def format_registers(registers: Dict[str, int]) -> List[str]:
     """Two registers per line: AF BC / DE HL / PC SP."""
     pairs = (("AF", "BC"), ("DE", "HL"), ("PC", "SP"))

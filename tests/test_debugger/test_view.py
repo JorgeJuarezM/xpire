@@ -25,6 +25,14 @@ class TestView(unittest.TestCase):
         self.assertEqual(result.lines[0], " ▶ 0000  31 00 24  LXI SP,0x2400")
         self.assertEqual(result.lines[1], "●  0003  3E 42     MVI A,0x42")
 
+    def test_disassembly_title(self):
+        self.assertEqual(view.format_disassembly_title(self.state), "Disassembly")
+        running = dict(self.state, paused=False, frame=5617, line=140)
+        self.assertEqual(
+            view.format_disassembly_title(running),
+            "Disassembly (running · frame 5617 · line 140)",
+        )
+
     def test_registers(self):
         lines = view.format_registers(self.state["registers"])
         self.assertEqual(lines[0], "AF 0002   BC 0000")
