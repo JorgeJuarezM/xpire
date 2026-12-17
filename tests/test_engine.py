@@ -22,6 +22,21 @@ class MockScene:
         return self.surface
 
 
+class DebuggableScene(MockScene):
+    def __init__(self, surface):
+        super().__init__(surface)
+        self.update = unittest.mock.Mock(return_value=surface)
+
+    def run_frame(self):
+        pass  # pragma: no cover
+
+    def step_instruction(self):
+        pass  # pragma: no cover
+
+    def get_frame(self):
+        return self.surface
+
+
 class TestEngine(unittest.TestCase):
 
     @unittest.mock.patch("pygame.init")
@@ -72,3 +87,77 @@ class TestEngine(unittest.TestCase):
         # Something was drawn where the debug text goes.
         text_area = self.surface.subsurface((30, 500, 200, 100))
         self.assertGreater(pygame.transform.average_color(text_area)[0], 0)
+
+
+class TestEngineDebugger(unittest.TestCase):
+
+    @unittest.mock.patch("pygame.init")
+    @unittest.mock.patch("pygame.display.set_mode")
+    def make_engine(self, scene, mock_set_mode, mock_init, debug=False):
+        mock_set_mode.return_value = pygame.Surface((800, 600))
+        return GameManager(scene=scene, debug=debug)
+
+    def setUp(self):
+        self.surface = pygame.Surface((10, 10))
+        self.scene = DebuggableScene(self.surface)
+        patcher = unittest.mock.patch("xpire.engine.open_debugger")
+        self.open_debugger = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.session = self.open_debugger.return_value
+        self.session.closed = False
+
+    def test_without_debugger_the_scene_updates_itself(self):
+        engine = self.make_engine(self.scene)
+        self.assertIs(engine.next_frame(), self.surface)
+        self.scene.update.assert_called_once()
+        self.open_debugger.assert_not_called()
+
+    def test_debug_opens_the_debugger_paused(self):
+        engine = self.make_engine(self.scene, debug=True)
+        self.open_debugger.assert_called_once_with(self.scene, paused=True)
+        self.assertIs(engine.debug_session, self.session)
+
+    def test_frames_go_through_the_debugger(self):
+        engine = self.make_engine(self.scene, debug=True)
+        self.assertIs(engine.next_frame(), self.surface)
+        self.session.tick.assert_called_once()
+        self.scene.update.assert_not_called()
+
+    def test_closed_debugger_gives_control_back_to_the_scene(self):
+        engine = self.make_engine(self.scene, debug=True)
+        self.session.closed = True
+        engine.next_frame()
+        self.scene.update.assert_called_once()
+
+    def test_open_debugger_only_once(self):
+        engine = self.make_engine(self.scene, debug=True)
+        engine.open_debugger()
+        self.open_debugger.assert_called_once()
+
+        self.session.closed = True
+        engine.open_debugger()
+        self.assertEqual(self.open_debugger.call_count, 2)
+
+    def test_scene_without_debugger_support(self):
+        engine = self.make_engine(MockScene(self.surface), debug=True)
+        self.open_debugger.assert_not_called()
+        self.assertIsNone(engine.debug_session)
+        engine.close_debugger()
+
+    @unittest.mock.patch("pygame.event.get")
+    def test_key_d_opens_the_debugger(self, mock_get):
+        engine = self.make_engine(self.scene)
+        mock_get.return_value = [
+            pygame.event.Event(pygame.KEYDOWN, key=pygame.K_d),
+        ]
+        engine.handle_events()
+        self.open_debugger.assert_called_once_with(self.scene, paused=True)
+
+    @unittest.mock.patch("pygame.quit")
+    @unittest.mock.patch("pygame.event.get")
+    def test_quit_closes_the_debugger(self, mock_get, mock_quit):
+        engine = self.make_engine(self.scene, debug=True)
+        mock_get.return_value = [pygame.event.Event(pygame.QUIT)]
+        with self.assertRaises(SystemExit):
+            engine.handle_events()
+        self.session.close.assert_called_once()

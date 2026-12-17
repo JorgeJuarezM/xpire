@@ -39,6 +39,23 @@ amplifier on; the game keeps it off in attract mode. Use `--no-sound` to mute:
 xpire run --no-sound path/to/rom
 ```
 
+### Debugger
+
+`xpire run --debug path/to/rom` opens a debugger window next to the game,
+paused at the first instruction. Press `D` while a game runs to open it later.
+
+- Disassembly around `PC`, registers, flags, the stack and a memory viewer.
+- Continue/pause (`F5`), step one instruction (`F10`), run to the end of the
+  frame (`F11`).
+- Breakpoints: double-click a line, press `F9` on the selected line, or type
+  an address (`0x0008`, `$0008`, `0008h`).
+- Raise the screen interrupts by hand: `F7` (RST 1) and `F8` (RST 2).
+
+The window uses Tk in a separate process (Tk and pygame cannot share a
+process on macOS). It needs Tk 8.6 or newer: the Python 3.9 that ships with
+Xcode has Tk 8.5, which leaves the window's text blank; use a Python from
+python.org, Homebrew (`python-tk`) or `uv`.
+
 ## Development
 
 ```
