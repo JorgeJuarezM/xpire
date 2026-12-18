@@ -63,10 +63,13 @@ class TestOzmaWarsScene(unittest.TestCase):
     def test_ports(self):
         bus = self.cpu.bus
         self.assertEqual(bus.read(DIP_SWITCHES_PORT), 0x00)
-        for port in (UNUSED_PORT, SOUND_PORT_1, SOUND_PORT_2):
-            bus.write(port, 0xFF)  # accepted and ignored
-            self.assertEqual(bus.write_mapping[port], Bus.Address.DUMMY_DEVICE)
-        self.assertEqual(self.scene.sound_board.read(), 0x00)
+        bus.write(UNUSED_PORT, 0xFF)  # accepted and ignored
+        self.assertEqual(bus.write_mapping[UNUSED_PORT], Bus.Address.DUMMY_DEVICE)
+
+    def test_plays_the_space_invaders_sounds(self):
+        bus = self.cpu.bus
+        for port in (SOUND_PORT_1, SOUND_PORT_2):
+            self.assertEqual(bus.write_mapping[port], Bus.Address.SOUND)
 
     def test_load_rom_from_each_chip_set(self):
         for lower, upper in CHIP_SETS:

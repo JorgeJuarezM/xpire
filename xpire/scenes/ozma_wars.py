@@ -8,8 +8,8 @@ It runs on the Space Invaders board with 4 KB more ROM: 8 KB at
 
 The controls are those of Space Invaders. The game also reads input
 port 0 (DIP switches on the board). Its sound hardware is different from
-Space Invaders', so it is silent here, and it is drawn in black and white:
-the colour PROMs of the board are not used.
+Space Invaders'; for now it plays the Space Invaders effects on the same
+ports. It is drawn in black and white: the colour PROMs are not used.
 """
 
 import os
@@ -17,7 +17,6 @@ from typing import Sequence, Tuple
 
 from xpire.cpus.intel_8080 import Intel8080
 from xpire.devices.bus import Bus
-from xpire.devices.sound import SOUND_PORT_1, SOUND_PORT_2
 from xpire.exceptions import RomNotFound, RomTooLarge
 from xpire.scenes.space_invaders import SpaceInvadersScene
 
@@ -63,9 +62,6 @@ class OzmaWarsScene(SpaceInvadersScene):
         # The game builds an OUT instruction in RAM (0x2001) and calls it; the
         # second dump also writes to port 0, which the board does not decode.
         bus.write_mapping[UNUSED_PORT] = Bus.Address.DUMMY_DEVICE
-        # Not the Space Invaders sound board: silent.
-        bus.write_mapping[SOUND_PORT_1] = Bus.Address.DUMMY_DEVICE
-        bus.write_mapping[SOUND_PORT_2] = Bus.Address.DUMMY_DEVICE
 
     def load_rom(self, program_path: str) -> None:
         """

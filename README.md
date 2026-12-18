@@ -34,8 +34,9 @@ On `XPIRE`, a program selects the background color with `OUT 07h`
 `0x0000-0x7FFF`). Give it the directory with the chips of a MAME dump,
 `mw01`-`mw06` (ozmawars) or `oz1`-`oz12` (ozmawars2), or a single file: its
 first 8 KB go to `0x0000` and the rest to `0x4000`. The controls are those of
-Space Invaders. It is silent (its sound hardware is not the Space Invaders
-one) and drawn in black and white (the color PROMs `01.1`/`02.2` are not used).
+Space Invaders. Its sound hardware is not emulated yet: it plays the Space
+Invaders effects on the same ports, which may not match the game. It is drawn
+in black and white (the color PROMs `01.1`/`02.2` are not used).
 
 ROMs are not included. Keep yours in `ROMS/` (ignored by git), e.g.
 `ROMS/ozmawars/mw01`.
