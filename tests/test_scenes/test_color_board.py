@@ -6,17 +6,16 @@ from xpire.constants import Colors
 from xpire.devices.bus import Bus
 from xpire.devices.sound import SOUND_PORT_1, SOUND_PORT_2
 from xpire.exceptions import RomIsADirectory, RomNotFound, RomTooLarge
-from xpire.scenes.ozma_wars import (
-    CHIP_SETS,
+from xpire.scenes.color_board import (
     COLOR_MAP_BIT,
-    COLOR_PROMS,
     DIP_SWITCHES_PORT,
     PALETTE,
     SCREEN_RED_BIT,
     UNUSED_PORT,
-    OzmaWarsCPU,
-    OzmaWarsScene,
+    ColorBoardCPU,
 )
+from xpire.scenes.lunar_rescue import LunarRescueScene
+from xpire.scenes.ozma_wars import OzmaWarsScene
 from xpire.scenes.space_invaders import SpaceInvadersScene
 
 
@@ -41,9 +40,9 @@ class TestOzmaWarsScene(unittest.TestCase):
             write(self.path(name), bytes([index]) * size)
 
     def test_uses_the_ozma_wars_cpu(self):
-        self.assertIsInstance(self.cpu, OzmaWarsCPU)
+        self.assertIsInstance(self.cpu, ColorBoardCPU)
         self.assertIsInstance(SpaceInvadersScene().cpu, SpaceInvadersScene.CPU)
-        self.assertNotIsInstance(SpaceInvadersScene().cpu, OzmaWarsCPU)
+        self.assertNotIsInstance(SpaceInvadersScene().cpu, ColorBoardCPU)
 
     def test_writes_to_both_rom_areas_are_ignored(self):
         self.cpu.memory = bytearray(0x10000)
@@ -77,7 +76,7 @@ class TestOzmaWarsScene(unittest.TestCase):
             self.assertEqual(bus.write_mapping[port], Bus.Address.SOUND)
 
     def test_load_rom_from_each_chip_set(self):
-        for lower, upper in CHIP_SETS:
+        for lower, upper in OzmaWarsScene.CHIP_SETS:
             with self.subTest(first_chip=lower[0]):
                 directory = tempfile.TemporaryDirectory()
                 self.addCleanup(directory.cleanup)
@@ -103,7 +102,7 @@ class TestOzmaWarsScene(unittest.TestCase):
         self.assertIn("mw01 or oz1", str(context.exception))
 
     def test_load_rom_with_a_missing_chip(self):
-        lower, upper = CHIP_SETS[0]
+        lower, upper = OzmaWarsScene.CHIP_SETS[0]
         self.write_chips(lower + upper[:-1], 0x800)
 
         with self.assertRaises(RomNotFound) as context:
@@ -111,7 +110,7 @@ class TestOzmaWarsScene(unittest.TestCase):
         self.assertEqual(context.exception.path, self.path(upper[-1]))
 
     def test_load_rom_with_chips_too_large(self):
-        lower, upper = CHIP_SETS[0]
+        lower, upper = OzmaWarsScene.CHIP_SETS[0]
         self.write_chips(lower + upper, 0x1000)
 
         with self.assertRaises(RomTooLarge):
@@ -147,7 +146,7 @@ class TestOzmaWarsColor(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
-        lower, upper = CHIP_SETS[0]
+        lower, upper = OzmaWarsScene.CHIP_SETS[0]
         for name in lower + upper:
             write(self.path(name), bytes(0x800))
         self.scene = OzmaWarsScene()
@@ -156,8 +155,8 @@ class TestOzmaWarsColor(unittest.TestCase):
         return os.path.join(self.directory.name, name)
 
     def write_proms(self, first: bytes, second: bytes) -> None:
-        write(self.path(COLOR_PROMS[0]), first)
-        write(self.path(COLOR_PROMS[1]), second)
+        write(self.path(OzmaWarsScene.COLOR_PROMS[0]), first)
+        write(self.path(OzmaWarsScene.COLOR_PROMS[1]), second)
 
     def pixel(self, line: int, x: int):
         return tuple(self.scene.surface.get_at((x, line)))[:3]
@@ -233,10 +232,12 @@ class TestOzmaWarsColor(unittest.TestCase):
         self.assertEqual(self.scene._line_tables, {})
 
     def test_a_missing_prom(self):
-        write(self.path(COLOR_PROMS[0]), bytes(0x400))
+        write(self.path(OzmaWarsScene.COLOR_PROMS[0]), bytes(0x400))
         with self.assertRaises(RomNotFound) as context:
             self.scene.load_rom(self.directory.name)
-        self.assertEqual(context.exception.path, self.path(COLOR_PROMS[1]))
+        self.assertEqual(
+            context.exception.path, self.path(OzmaWarsScene.COLOR_PROMS[1])
+        )
 
     def test_a_short_prom_is_padded_with_black(self):
         self.write_proms(bytes([0x07]) * 0x80, bytes(0x400))
@@ -249,3 +250,41 @@ class TestOzmaWarsColor(unittest.TestCase):
         with self.assertRaises(RomTooLarge) as context:
             self.scene.load_rom(self.directory.name)
         self.assertEqual(context.exception.max_size, 0x400)
+
+
+class TestLunarRescueScene(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.scene = LunarRescueScene()
+
+    def path(self, name: str) -> str:
+        return os.path.join(self.directory.name, name)
+
+    def test_loads_its_chips_and_uses_its_single_prom_for_both_maps(self):
+        lower, upper = LunarRescueScene.CHIP_SETS[0]
+        for index, name in enumerate(lower + upper, start=1):
+            write(self.path(name), bytes([index]) * 0x800)
+        prom = bytearray(0x400)
+        prom[4 * 32] = 0x04
+        write(self.path(LunarRescueScene.COLOR_PROMS[0]), bytes(prom))
+
+        self.scene.load_rom(self.directory.name)
+
+        memory = self.scene.cpu.memory
+        self.assertEqual((memory[0x0000], memory[0x1FFF]), (1, 4))
+        self.assertEqual((memory[0x4000], memory[0x4FFF]), (5, 6))
+        first, second = self.scene.color_maps
+        self.assertEqual(first, bytes(prom))
+        self.assertIs(first, second)
+        self.scene.cpu.memory[0x2400] = 0x01
+        self.scene.cpu.bus.write(SOUND_PORT_2, COLOR_MAP_BIT)
+        self.scene.draw_line(0)
+        self.assertEqual(tuple(self.scene.surface.get_at((0, 0)))[:3], Colors.GREEN)
+
+    def test_does_not_load_ozma_wars(self):
+        for name in OzmaWarsScene.CHIP_SETS[0][0]:
+            write(self.path(name), bytes(0x800))
+        with self.assertRaises(RomNotFound) as context:
+            self.scene.load_rom(self.directory.name)
+        self.assertIn("lrescue.1", str(context.exception))
