@@ -9,16 +9,29 @@ It runs on the Space Invaders board with 4 KB more ROM: 8 KB at
 The controls are those of Space Invaders. The game also reads input
 port 0 (DIP switches on the board). Its sound hardware is different from
 Space Invaders'; for now it plays the Space Invaders effects on the same
-ports. It is drawn in black and white: the colour PROMs are not used.
+ports.
+
+Colour comes from two 1 KB PROMs (01.1 and 02.2), as on Taito's Space
+Invaders Part II board: each one maps every 8x8 block of video RAM to one
+of 8 colours. Bit 5 of port 5 selects the second map (cocktail mode) and
+bit 2 of port 3 turns every pixel red (when the player's ship is hit).
+Without the PROMs (the ozmawars2 dump, a single file) the game is drawn in
+black and white.
 """
 
 import os
-from typing import Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
+from xpire.constants import Colors
 from xpire.cpus.intel_8080 import Intel8080
 from xpire.devices.bus import Bus
 from xpire.exceptions import RomNotFound, RomTooLarge
-from xpire.scenes.space_invaders import SpaceInvadersScene
+from xpire.scenes.space_invaders import (
+    FRAME_ROW_SIZE,
+    SCREEN_LINE_SIZE,
+    VIDEO_MEMORY_BASE,
+    SpaceInvadersScene,
+)
 
 ADDRESS_MASK = 0x7FFF
 LOWER_ROM_START = 0x0000
@@ -36,6 +49,20 @@ CHIP_SETS: Tuple[Tuple[Sequence[str], Sequence[str]], ...] = (
         ("oz1", "oz2", "oz3", "oz4", "oz5", "oz6", "oz7", "oz8"),
         ("oz9", "oz10", "oz11", "oz12"),
     ),
+)
+
+
+RAM_START = 0x2000
+# Colour PROMs: one byte per 8x8 block of RAM (32 rows of 8 lines x 32
+# bytes), counted from RAM_START; the low 3 bits are the colour.
+COLOR_PROMS = ("01.1", "02.2")
+COLOR_PROM_SIZE = 0x400
+COLOR_BITS = 0x07
+SCREEN_RED_BIT = 0x04  # port 3
+COLOR_MAP_BIT = 0x20  # port 5
+# Colour index bits: 0 red, 1 blue, 2 green.
+PALETTE = tuple(
+    (0xFF * (i & 1), 0xFF * (i >> 2 & 1), 0xFF * (i >> 1 & 1)) for i in range(8)
 )
 
 
@@ -62,6 +89,8 @@ class OzmaWarsScene(SpaceInvadersScene):
         # The game builds an OUT instruction in RAM (0x2001) and calls it; the
         # second dump also writes to port 0, which the board does not decode.
         bus.write_mapping[UNUSED_PORT] = Bus.Address.DUMMY_DEVICE
+        self.color_maps: Optional[Tuple[bytes, bytes]] = None
+        self._line_tables: Dict[Tuple[int, bool, int], List[List[bytes]]] = {}
 
     def load_rom(self, program_path: str) -> None:
         """
@@ -73,8 +102,11 @@ class OzmaWarsScene(SpaceInvadersScene):
             RomNotFound: If the path does not exist or a chip is missing.
             RomTooLarge: If the ROM does not fit in the ROM areas.
         """
+        self.color_maps = None
+        self._line_tables.clear()
         if os.path.isdir(program_path):
             lower, upper = self._read_chips(program_path)
+            self.color_maps = self._read_color_proms(program_path)
         else:
             try:
                 with open(program_path, "rb") as f:
@@ -91,6 +123,57 @@ class OzmaWarsScene(SpaceInvadersScene):
         memory[LOWER_ROM_START : LOWER_ROM_START + len(lower)] = lower
         memory[UPPER_ROM_START : UPPER_ROM_START + len(upper)] = upper
         self.cpu.memory = memory
+
+    @staticmethod
+    def _read_color_proms(directory: str) -> Optional[Tuple[bytes, bytes]]:
+        """Both colour PROMs, or None if the directory has none of them."""
+        paths = [os.path.join(directory, name) for name in COLOR_PROMS]
+        if not any(os.path.isfile(path) for path in paths):
+            return None
+        proms = []
+        for path in paths:
+            try:
+                with open(path, "rb") as f:
+                    data = f.read()
+            except FileNotFoundError as e:
+                raise RomNotFound(path) from e
+            if len(data) > COLOR_PROM_SIZE:
+                raise RomTooLarge(path, len(data), COLOR_PROM_SIZE)
+            proms.append(data.ljust(COLOR_PROM_SIZE, b"\x00"))  # short: black
+        return proms[0], proms[1]
+
+    def draw_line(self, line):
+        """Draw a screen line, each byte with the colour of its 8x8 block."""
+        if self.color_maps is None:
+            super().draw_line(line)
+            return
+        tables = self._tables_for_line(line)
+        memory_base = VIDEO_MEMORY_BASE + line * SCREEN_LINE_SIZE
+        video_line = self.cpu.memory[memory_base : memory_base + SCREEN_LINE_SIZE]
+        start = line * FRAME_ROW_SIZE
+        self.framebuffer[start : start + FRAME_ROW_SIZE] = b"".join(
+            [table[value] for table, value in zip(tables, video_line)]
+        )
+
+    def _tables_for_line(self, line: int) -> List[List[bytes]]:
+        """The pixel table of each byte of a line, in the current mode."""
+        second_map = bool(self.sound_board.port_2 & COLOR_MAP_BIT)
+        red = bool(self.sound_board.port_1 & SCREEN_RED_BIT)
+        row = (VIDEO_MEMORY_BASE - RAM_START + line * SCREEN_LINE_SIZE) >> 8
+        key = (second_map, red, row)
+        tables = self._line_tables.get(key)
+        if tables is None:
+            background = self.get_background_color()
+            prom = self.color_maps[second_map]
+            colors = prom[row * SCREEN_LINE_SIZE : (row + 1) * SCREEN_LINE_SIZE]
+            tables = [
+                self.pixel_table(
+                    background, Colors.RED if red else PALETTE[c & COLOR_BITS]
+                )
+                for c in colors
+            ]
+            self._line_tables[key] = tables
+        return tables
 
     @staticmethod
     def _read_chips(directory: str) -> Tuple[bytes, bytes]:
