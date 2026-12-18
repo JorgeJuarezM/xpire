@@ -41,7 +41,7 @@ directory with the chips of a MAME dump, or a single file: its first 8 KB go to
 
 | Machine    | Chips                                                  | Color PROMs     |
 |------------|--------------------------------------------------------|-----------------|
-| `OZMAWARS` | `mw01`-`mw06` (ozmawars), `oz1`-`oz12` (ozmawars2) or `u32`-`u38` (ozmawars3, ***) | `01.1`, `02.2`  |
+| `OZMAWARS` | `mw01`-`mw06` (ozmawars), `oz1`-`oz12` (ozmawars2), `u32`-`u38` (ozmawars3, ***) or `77.1l`-`84.1b` (ozmawarsmr, ***) | `01.1`, `02.2`  |
 | `LRESCUE`  | `lrescue.1`-`lrescue.6`                                | `7643-1.cpu`    |
 | `SPACEPH`  | `sv01.bin`-`sv12.bin` (*)                              | none            |
 | `SOLFIGHT` | `solfight.m`-`solfight.r`, `mw05`, `solfight.t` (**)   | none            |
@@ -55,7 +55,8 @@ ozmawars.
 
 (***) The ozmawars3 dump (another revision, "SHIN NIHON KIKAKU" in the demo)
 only has six chips (`u32`-`u36`, `u38`): copy `oz6`-`oz10` and `oz12` of
-ozmawars2 next to them.
+ozmawars2 next to them. The ozmawarsmr bootleg only has five (`77.1l`,
+`78.1kj`, `79.1h`, `80.1g`, `84.1b`): copy `oz1`-`oz4` and `oz9`-`oz11`.
 
 The controls are those of Space Invaders. Their sound hardware is not emulated
 yet: they play the Space Invaders effects on the same ports, which may not match

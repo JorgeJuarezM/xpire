@@ -115,7 +115,28 @@ class TestOzmaWarsScene(unittest.TestCase):
     def test_load_rom_directory_without_a_known_dump(self):
         with self.assertRaises(RomNotFound) as context:
             self.scene.load_rom(self.directory.name)
-        self.assertIn("mw01 or oz1", str(context.exception))
+        self.assertTrue(str(context.exception).endswith("mw01 or oz1 or u36"))
+
+    def test_ozmawarsmr_is_not_mistaken_for_ozmawars2(self):
+        # Both start with oz1: the complete dump is chosen.
+        lower, upper = OzmaWarsScene.CHIP_SETS[3]
+        self.assertEqual(lower[0], "oz1")
+        self.write_chips(lower + upper, 0x400)
+
+        self.scene.load_rom(self.directory.name)
+
+        memory = self.cpu.memory
+        self.assertEqual(memory[0x0000], 1)  # oz1
+        self.assertEqual(memory[0x1000], 5)  # 77.1l
+        self.assertEqual(memory[0x4C00], 12)  # 84.1b
+
+    def test_an_incomplete_dump_names_a_chip_of_the_closest_one(self):
+        lower, upper = OzmaWarsScene.CHIP_SETS[3]
+        self.write_chips(lower + upper[:-1], 0x400)  # without 84.1b
+
+        with self.assertRaises(RomNotFound) as context:
+            self.scene.load_rom(self.directory.name)
+        self.assertEqual(context.exception.path, self.path("84.1b"))
 
     def test_load_rom_with_a_missing_chip(self):
         lower, upper = OzmaWarsScene.CHIP_SETS[0]
