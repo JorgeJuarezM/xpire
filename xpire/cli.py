@@ -19,6 +19,7 @@ from xpire.exceptions import XpireError  # noqa: E402
 from xpire.scenes.lunar_rescue import LunarRescueScene  # noqa: E402
 from xpire.scenes.ozma_wars import OzmaWarsScene  # noqa: E402
 from xpire.scenes.space_invaders import SpaceInvadersScene  # noqa: E402
+from xpire.scenes.space_phantoms import SpacePhantomsScene  # noqa: E402
 from xpire.scenes.xpire import XpireScene  # noqa: E402
 
 
@@ -46,6 +47,11 @@ MACHINES = {
         LunarRescueScene,
         "Taito Lunar Rescue: Space Invaders hardware with 4 KB more ROM at "
         "0x4000 and a color PROM. FILE may be the directory of the ROM chips.",
+    ),
+    "SPACEPH": MachineInfo(
+        SpacePhantomsScene,
+        "Zilec Space Phantoms: Ozma Wars with other graphics, black and white. "
+        "FILE may be the directory of the ROM chips.",
     ),
 }
 
