@@ -115,6 +115,18 @@ class TestCli(unittest.TestCase):
         scene = game_manager.call_args.args[0]
         self.assertIsInstance(scene, cli.MACHINES["OZMAWARS"].scene)
 
+    @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_lunar_rescue_from_a_directory(self, game_manager):
+        for index in range(1, 7):
+            with open(os.path.join(self.directory.name, f"lrescue.{index}"), "wb") as f:
+                f.write(bytes(0x800))
+
+        result = self.invoke("run", "--machine", "lrescue", self.directory.name)
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        scene = game_manager.call_args.args[0]
+        self.assertIsInstance(scene, cli.MACHINES["LRESCUE"].scene)
+
     def test_run_directory_on_a_single_file_machine(self):
         result = self.invoke("run", self.directory.name)
 
