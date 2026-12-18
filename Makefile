@@ -10,11 +10,24 @@ PY_FILES = $(shell git ls-files '*.py')
 
 .PHONY: venv test test_slow test_roms coverage lint format test_asm run_invaders bot_invaders benchmark
 
-# Creates .venv and installs the dependencies
+# Python version for `make venv` when uv is available (uv downloads it if
+# needed). Its builds include Tk 9, which the debugger window needs; the
+# python3 bundled with Xcode on macOS has Tk 8.5.
+VENV_PYTHON := 3.13
+
+# Creates (or recreates) .venv and installs the dependencies: with uv if it
+# is installed, otherwise with python3 and pip.
 venv:
-	python3 -m venv .venv
-	.venv/bin/python -m pip install --upgrade pip
-	.venv/bin/python -m pip install -r requirements-dev.txt
+	@if command -v uv >/dev/null 2>&1; then \
+		uv venv --clear --python $(VENV_PYTHON) .venv && \
+		uv pip install --python .venv/bin/python -r requirements-dev.txt; \
+	else \
+		echo "uv not found: using python3 (install uv for Python $(VENV_PYTHON))"; \
+		python3 -m venv --clear .venv && \
+		.venv/bin/python -m pip install --upgrade pip && \
+		.venv/bin/python -m pip install -r requirements-dev.txt; \
+	fi
+	@.venv/bin/python scripts/check_tk.py
 
 test:
 	$(PYTHON) -m unittest discover -s tests -p 'test_*.py'

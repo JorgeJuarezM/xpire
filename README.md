@@ -59,7 +59,7 @@ python.org, Homebrew (`python-tk`) or `uv`.
 ## Development
 
 ```
-make venv        # create .venv and install the package in editable mode + dev tools
+make venv        # (re)create .venv (Python 3.13 via uv if installed) + package and dev tools
 make test        # unit tests
 make test_roms   # download the 8080 diagnostic ROMs used by the integration tests
 make test_slow   # also run CPUTEST
