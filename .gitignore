@@ -36,3 +36,7 @@ tests/integration/roms/
 
 # uv lock file: dependencies come from requirements-dev.txt (make venv)
 uv.lock
+
+# Local ROMs (not redistributable): run them with e.g.
+#   xpire run --machine OZMAWARS ROMS/ozmawars
+ROMS/
