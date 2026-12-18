@@ -13,7 +13,14 @@ from faker import Faker
 from tests.base.base import ColorBaseTest
 from xpire.constants import Colors
 from xpire.exceptions import RomNotFound, RomTooLarge
-from xpire.scenes.space_invaders import SpaceInvadersScene
+from xpire.scenes.space_invaders import (
+    CYCLES_PER_FRAME,
+    CYCLES_PER_LINE,
+    FRAME_RATE,
+    LINES_PER_FRAME,
+    SCREEN_HEIGHT,
+    SpaceInvadersScene,
+)
 
 fake = Faker()
 
@@ -206,7 +213,7 @@ class TestSpaceInvadersScene(ColorBaseTest):
             self.scene.p1_controller.write.assert_called_with(0x40)
 
     @unittest.mock.patch("xpire.scenes.space_invaders.CYCLES_PER_LINE", 1)
-    @unittest.mock.patch("xpire.scenes.space_invaders.SCREEN_HEIGHT", 1)
+    @unittest.mock.patch("xpire.scenes.space_invaders.LINES_PER_FRAME", 1)
     def test_update(self):
         def mock_execute_instruction():
             self.scene.cpu.cycles += 1
@@ -224,11 +231,88 @@ class TestSpaceInvadersScene(ColorBaseTest):
     def test_handle_interrupts(self):
         self.scene.cpu.execute_interrupt = unittest.mock.Mock()
 
-        self.scene.handle_interrupts(line_number=95)  # Interrupt on line 96
+        self.scene.handle_interrupts(line_number=95)
+        self.scene.handle_interrupts(line_number=223)
+        self.scene.cpu.execute_interrupt.assert_not_called()
+
+        self.scene.handle_interrupts(line_number=96)  # middle of the screen
         self.scene.cpu.execute_interrupt.assert_called_once_with(0xCF)
 
-        self.scene.handle_interrupts(line_number=223)  # Interrupt on line 224
+        self.scene.handle_interrupts(line_number=224)  # vertical blank
         self.scene.cpu.execute_interrupt.assert_called_with(0xD7)
+
+    def test_timing_of_the_board(self):
+        self.assertEqual(CYCLES_PER_LINE, 128)
+        self.assertEqual(LINES_PER_FRAME, 262)
+        self.assertEqual(CYCLES_PER_FRAME, 33_536)
+        self.assertAlmostEqual(FRAME_RATE, 59.542, places=3)
+        self.assertEqual(self.scene.FRAME_RATE, FRAME_RATE)
+
+    def run_program(self, program: bytes, frames: int) -> list:
+        """Run a looping program; return the cycles executed in each frame."""
+        self.scene.cpu.memory[0 : len(program)] = program
+        self.scene.handle_events = unittest.mock.Mock()
+        executed = []
+        execute = self.scene.cpu.execute_instruction
+
+        def counting_execute():
+            before = self.scene.cpu.cycles
+            execute()
+            executed[-1] += self.scene.cpu.cycles - before
+
+        self.scene.cpu.execute_instruction = counting_execute
+        for _ in range(frames):
+            executed.append(0)
+            self.scene.run_frame()
+        return executed
+
+    def test_a_frame_lasts_33536_cycles(self):
+        # 4-cycle NOPs fill the 128-cycle lines exactly.
+        program = bytes(0x10) + bytes([0xC3, 0x00, 0x00])  # NOPs; JMP 0
+        executed = self.run_program(program, 3)
+        self.assertTrue(all(abs(c - CYCLES_PER_FRAME) <= 10 for c in executed))
+
+    def test_cycles_past_the_end_of_a_line_count_for_the_next_one(self):
+        # MOV A,M (7 cycles) overshoots most lines; over many frames the
+        # average stays at 33,536 cycles per frame.
+        program = bytes([0x7E] * 0x10) + bytes([0xC3, 0x00, 0x00])
+        executed = self.run_program(program, 20)
+        self.assertLess(abs(sum(executed) - 20 * CYCLES_PER_FRAME), 10)
+        self.assertLess(self.scene.cpu.cycles, 10)  # the carry is small
+
+    def test_vertical_blank_lines_are_not_drawn(self):
+        self.scene.draw_line = unittest.mock.Mock()
+        self.scene.handle_events = unittest.mock.Mock()
+        self.scene.run_frame()
+        drawn = [c.args[0] for c in self.scene.draw_line.call_args_list]
+        self.assertEqual(drawn, list(range(SCREEN_HEIGHT)))
+        self.assertEqual(self.scene.frame_count, 1)
+
+    def test_interrupts_are_128_and_134_lines_apart(self):
+        # EI; HLT; JMP 0 at 0, and EI; RET at the RST 1 and RST 2 vectors.
+        memory = self.scene.cpu.memory
+        memory[0:5] = bytes([0xFB, 0x76, 0xC3, 0x00, 0x00])
+        memory[0x08:0x0A] = bytes([0xFB, 0xC9])
+        memory[0x10:0x12] = bytes([0xFB, 0xC9])
+        self.scene.cpu.SP = 0x2400
+        self.scene.handle_events = unittest.mock.Mock()
+        accepted = []
+        execute_interrupt = self.scene.cpu.execute_interrupt
+
+        def record(opcode):
+            ok = execute_interrupt(opcode)
+            if ok:
+                accepted.append((opcode, self.scene.frame_count, self.scene.line))
+            return ok
+
+        self.scene.cpu.execute_interrupt = record
+        for _ in range(3):
+            self.scene.run_frame()
+
+        lines = [frame * LINES_PER_FRAME + line for _, frame, line in accepted]
+        gaps = {b - a for a, b in zip(lines, lines[1:])}
+        self.assertEqual({opcode for opcode, _, _ in accepted}, {0xCF, 0xD7})
+        self.assertEqual(gaps, {128, 134})
 
     def test_draw_line(self):
         self.scene.get_ink_color = unittest.mock.Mock()
@@ -279,7 +363,7 @@ class TestSpaceInvadersScene(ColorBaseTest):
         )
 
     @unittest.mock.patch("xpire.scenes.space_invaders.CYCLES_PER_LINE", 8)
-    @unittest.mock.patch("xpire.scenes.space_invaders.SCREEN_HEIGHT", 2)
+    @unittest.mock.patch("xpire.scenes.space_invaders.LINES_PER_FRAME", 2)
     def test_step_instruction_walks_lines_and_frames(self):
         # NOPs (4 cycles): two per line, two lines per frame.
         self.scene.handle_interrupts = unittest.mock.Mock()
@@ -293,7 +377,7 @@ class TestSpaceInvadersScene(ColorBaseTest):
         self.assertEqual(self.scene.handle_interrupts.call_count, 2)
 
     @unittest.mock.patch("xpire.scenes.space_invaders.CYCLES_PER_LINE", 8)
-    @unittest.mock.patch("xpire.scenes.space_invaders.SCREEN_HEIGHT", 2)
+    @unittest.mock.patch("xpire.scenes.space_invaders.LINES_PER_FRAME", 2)
     def test_run_frame_stops_and_resumes_at_the_same_point(self):
         self.scene.handle_interrupts = unittest.mock.Mock()
 
