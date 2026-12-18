@@ -14,14 +14,103 @@ For future releases, i expect to emulate another CPU / Machines and make this pr
 pip install .                 # or: pip install xpire
 xpire machines                # list the available machines
 xpire run path/to/rom         # run a ROM (default machine: SI)
-xpire run -m XPIRE path/to/rom
-xpire run -m OZMAWARS ROMS/ozmawars   # a directory with the ROM chips
-xpire run -m LRESCUE ROMS/lrescue
-xpire run -m SPACEPH ROMS/spaceph
-xpire run -m SOLFIGHT ROMS/solfight
+xpire run -m MACHINE path     # e.g. xpire run -m OZMAWARS ROMS/ozmawars
 ```
 
 `python -m xpire ...` works as well.
+
+### Controls
+
+| Key            | Action                          |
+|----------------|---------------------------------|
+| `C`            | insert a coin                   |
+| `Enter`        | start (1 player)                |
+| `←` / `→`      | move                            |
+| `Space`        | fire                            |
+| `D`            | open the [debugger](#debugger)  |
+
+Insert the coin once the attract mode is on screen: a coin inserted while a
+game boots is not counted.
+
+## Supported games
+
+ROMs are not included. Keep yours in `ROMS/`, one directory per game (the
+directory is ignored by git), and run them like this:
+
+| Game                                   | Machine    | Command                                        | Color |
+|----------------------------------------|------------|------------------------------------------------|-------|
+| Space Invaders (Taito, 1978)           | `SI`       | `xpire run ROMS/invaders/invaders.rom`         | no    |
+| Ozma Wars (SNK, 1979)                  | `OZMAWARS` | `xpire run -m OZMAWARS ROMS/ozmawars`          | yes   |
+| Ozma Wars, set 2                       | `OZMAWARS` | `xpire run -m OZMAWARS ROMS/ozmawars2`         | no    |
+| Ozma Wars, set 3                       | `OZMAWARS` | `xpire run -m OZMAWARS ROMS/ozmawars3`         | no    |
+| Ozma Wars, "mr" bootleg                | `OZMAWARS` | `xpire run -m OZMAWARS ROMS/ozmawarsmr`        | no    |
+| Lunar Rescue (Taito, 1979)             | `LRESCUE`  | `xpire run -m LRESCUE ROMS/lrescue`            | yes   |
+| Space Phantoms (Zilec, 1979)           | `SPACEPH`  | `xpire run -m SPACEPH ROMS/spaceph`            | no    |
+| Solar Fight (Ozma Wars bootleg)        | `SOLFIGHT` | `xpire run -m SOLFIGHT ROMS/solfight`          | no    |
+
+<table>
+  <tr>
+    <th>Space Invaders</th><th>Ozma Wars</th><th>Lunar Rescue</th><th>Space Phantoms</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/invaders-attract.png" width="224" alt="Space Invaders, attract mode"></td>
+    <td><img src="docs/screenshots/ozmawars-attract.png" width="224" alt="Ozma Wars, attract mode"></td>
+    <td><img src="docs/screenshots/lrescue-attract.png" width="224" alt="Lunar Rescue, attract mode"></td>
+    <td><img src="docs/screenshots/spaceph-attract.png" width="224" alt="Space Phantoms, attract mode"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/invaders-game.png" width="224" alt="Space Invaders, a game"></td>
+    <td><img src="docs/screenshots/ozmawars-game.png" width="224" alt="Ozma Wars, a game"></td>
+    <td><img src="docs/screenshots/lrescue-game.png" width="224" alt="Lunar Rescue, a game"></td>
+    <td><img src="docs/screenshots/spaceph-game.png" width="224" alt="Space Phantoms, a game"></td>
+  </tr>
+  <tr>
+    <th>Ozma Wars, set 2</th><th>Ozma Wars, set 3</th><th>Ozma Wars, "mr" bootleg</th><th>Solar Fight</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/ozmawars2-attract.png" width="224" alt="Ozma Wars set 2, attract mode"></td>
+    <td><img src="docs/screenshots/ozmawars3-attract.png" width="224" alt="Ozma Wars set 3, attract mode"></td>
+    <td><img src="docs/screenshots/ozmawarsmr-attract.png" width="224" alt="Ozma Wars mr bootleg, attract mode"></td>
+    <td><img src="docs/screenshots/solfight-attract.png" width="224" alt="Solar Fight, attract mode"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/ozmawars2-game.png" width="224" alt="Ozma Wars set 2, a game"></td>
+    <td><img src="docs/screenshots/ozmawars3-game.png" width="224" alt="Ozma Wars set 3, a game"></td>
+    <td><img src="docs/screenshots/ozmawarsmr-game.png" width="224" alt="Ozma Wars mr bootleg, a game"></td>
+    <td><img src="docs/screenshots/solfight-game.png" width="224" alt="Solar Fight, a game"></td>
+  </tr>
+</table>
+
+The screenshots are rendered by `make screenshots` from the ROMs in `ROMS/`.
+
+### ROM files
+
+Each directory holds the files of a MAME dump, with MAME's names:
+
+```
+ROMS/
+├── invaders/     invaders.rom (or invaders.h, .g, .f, .e joined in that order)
+├── ozmawars/     mw01-mw06, color PROMs 01.1 and 02.2
+├── ozmawars2/    oz1-oz12
+├── ozmawars3/    u32-u36, u38 + oz6-oz10, oz12 (*)
+├── ozmawarsmr/   77.1l, 78.1kj, 79.1h, 80.1g, 84.1b + oz1-oz4, oz9-oz11 (*)
+├── lrescue/      lrescue.1-lrescue.6, color PROM 7643-1.cpu
+├── spaceph/      sv01.bin-sv12.bin (*)
+└── solfight/     solfight.m, .n, .p, .r, .t + mw05 (*)
+```
+
+(*) Some MAME dumps only have the chips that differ from Ozma Wars; copy the
+missing ones from the other Ozma Wars directories:
+
+- ozmawars3: `oz6`-`oz10` and `oz12` of ozmawars2.
+- ozmawarsmr: `oz1`-`oz4` and `oz9`-`oz11` of ozmawars2.
+- spaceph: `oz2`, `oz4`, `oz10` and `oz11` of ozmawars2, renamed `sv02.bin`,
+  `sv04.bin`, `sv10.bin` and `sv11.bin`.
+- solfight: `mw05` of ozmawars.
+
+The `OZMAWARS`, `LRESCUE`, `SPACEPH` and `SOLFIGHT` machines also take a
+single file: its first 8 KB go to `0x0000` and the rest to `0x4000`. A game
+with color PROMs is drawn in black and white without them.
 
 ### Machines
 
@@ -32,49 +121,20 @@ and `0x4000-0xFFFF` mirroring `0x0000-0x3FFF`. Writes to the ROM are ignored.
 On `XPIRE`, a program selects the background color with `OUT 07h`
 (0 black, 1 red, 2 green, 3 blue).
 
-`OZMAWARS` (SNK's Ozma Wars, 1979), `LRESCUE` (Taito's Lunar Rescue, 1979),
-`SPACEPH` (Zilec's Space Phantoms, 1979, Ozma Wars with other graphics) and
-`SOLFIGHT` (Solar Fight, a bootleg of Ozma Wars) run on the same board with 4 KB more ROM at `0x4000-0x4FFF` (`0x4000-0x5FFF` is
-read-only, and only `0x8000-0xFFFF` mirror `0x0000-0x7FFF`). Give them the
-directory with the chips of a MAME dump, or a single file: its first 8 KB go to
-`0x0000` and the rest to `0x4000`.
-
-| Machine    | Chips                                                  | Color PROMs     |
-|------------|--------------------------------------------------------|-----------------|
-| `OZMAWARS` | `mw01`-`mw06` (ozmawars), `oz1`-`oz12` (ozmawars2), `u32`-`u38` (ozmawars3, ***) or `77.1l`-`84.1b` (ozmawarsmr, ***) | `01.1`, `02.2`  |
-| `LRESCUE`  | `lrescue.1`-`lrescue.6`                                | `7643-1.cpu`    |
-| `SPACEPH`  | `sv01.bin`-`sv12.bin` (*)                              | none            |
-| `SOLFIGHT` | `solfight.m`-`solfight.r`, `mw05`, `solfight.t` (**)   | none            |
-
-(*) The MAME dump of Space Phantoms only has the chips that differ from Ozma
-Wars: copy `oz2`, `oz4`, `oz10` and `oz11` of ozmawars2 as `sv02.bin`,
-`sv04.bin`, `sv10.bin` and `sv11.bin`.
-
-(**) Likewise, the Solar Fight dump has no chip for `0x4000`: copy `mw05` of
-ozmawars.
-
-(***) The ozmawars3 dump (another revision, "SHIN NIHON KIKAKU" in the demo)
-only has six chips (`u32`-`u36`, `u38`): copy `oz6`-`oz10` and `oz12` of
-ozmawars2 next to them. The ozmawarsmr bootleg only has five (`77.1l`,
-`78.1kj`, `79.1h`, `80.1g`, `84.1b`): copy `oz1`-`oz4` and `oz9`-`oz11`.
-
-The controls are those of Space Invaders. Their sound hardware is not emulated
-yet: they play the Space Invaders effects on the same ports, which may not match
-the game. With the color PROMs in the same directory they are drawn in color
-(each 8x8 block of video RAM takes its color from the PROM; bit 5 of port 5
-selects the second map and bit 2 of port 3 turns the screen red; a single PROM
-serves both maps); without them (ozmawars2, Space Phantoms, Solar Fight, a
-single file) they are black and white.
-
-ROMs are not included. Keep yours in `ROMS/` (ignored by git), e.g.
-`ROMS/ozmawars/mw01`.
+`OZMAWARS`, `LRESCUE`, `SPACEPH` and `SOLFIGHT` run on the same board with
+4 KB more ROM at `0x4000-0x4FFF` (`0x4000-0x5FFF` is read-only, and only
+`0x8000-0xFFFF` mirror `0x0000-0x7FFF`). With color PROMs, each 8x8 block of
+video RAM takes its color from the PROM; bit 5 of port 5 selects the second
+map and bit 2 of port 3 turns the screen red (a single PROM serves both maps).
 
 ### Sound
 
-Both machines emulate the Space Invaders sound board on output ports 3 and 5
+Every machine emulates the Space Invaders sound board on output ports 3 and 5
 (shot, explosions, the fleet's march, the UFO...). The effects are generated
 at start-up, so no sample files are needed. Bit 5 of port 3 turns the
-amplifier on; the game keeps it off in attract mode. Use `--no-sound` to mute:
+amplifier on; the game keeps it off in attract mode. The other games have
+their own sound hardware, not emulated yet: until then they play these
+effects, which may not match the game. Use `--no-sound` to mute:
 
 ```
 xpire run --no-sound path/to/rom
@@ -105,9 +165,10 @@ make test        # unit tests
 make test_roms   # download the 8080 diagnostic ROMs used by the integration tests
 make test_slow   # also run CPUTEST
 make lint
-make run_invaders ROM=path/to/invaders.rom
-make bot_invaders ROM=path/to/invaders.rom   # watch a bot clear the first wave
-make benchmark ROM=path/to/invaders.rom      # emulator speed in fps, without a window
+make run_invaders   # ROM=path/to/invaders.rom, default ROMS/invaders/invaders.rom
+make bot_invaders   # watch a bot clear the first wave
+make benchmark      # emulator speed in fps, without a window
+make screenshots    # render docs/screenshots from the ROMs in ROMS/
 ```
 
 ## Feel free to contribute or contact me about this project jjuarez007@gmail.com
