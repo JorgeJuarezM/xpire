@@ -103,6 +103,50 @@ class TestCli(unittest.TestCase):
         self.invoke("run", self.rom)
         self.assertFalse(game_manager.call_args.kwargs["debug"])
 
+    @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_ozma_wars_from_a_directory(self, game_manager):
+        for name in ("mw01", "mw02", "mw03", "mw04", "mw05", "mw06"):
+            with open(os.path.join(self.directory.name, name), "wb") as f:
+                f.write(bytes(0x800))
+
+        result = self.invoke("run", "--machine", "ozmawars", self.directory.name)
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        scene = game_manager.call_args.args[0]
+        self.assertIsInstance(scene, cli.MACHINES["OZMAWARS"].scene)
+
+    @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_lunar_rescue_from_a_directory(self, game_manager):
+        for index in range(1, 7):
+            with open(os.path.join(self.directory.name, f"lrescue.{index}"), "wb") as f:
+                f.write(bytes(0x800))
+
+        result = self.invoke("run", "--machine", "lrescue", self.directory.name)
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        scene = game_manager.call_args.args[0]
+        self.assertIsInstance(scene, cli.MACHINES["LRESCUE"].scene)
+
+    @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_space_phantoms_from_a_directory(self, game_manager):
+        for index in range(1, 13):
+            with open(
+                os.path.join(self.directory.name, f"sv{index:02}.bin"), "wb"
+            ) as f:
+                f.write(bytes(0x400))
+
+        result = self.invoke("run", "--machine", "spaceph", self.directory.name)
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        scene = game_manager.call_args.args[0]
+        self.assertIsInstance(scene, cli.MACHINES["SPACEPH"].scene)
+
+    def test_run_directory_on_a_single_file_machine(self):
+        result = self.invoke("run", self.directory.name)
+
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn("Error: ROM is a directory", result.output)
+
     def test_pygame_banner_is_hidden(self):
         env = {k: v for k, v in os.environ.items() if k != "PYGAME_HIDE_SUPPORT_PROMPT"}
         completed = subprocess.run(
