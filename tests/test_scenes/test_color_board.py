@@ -16,6 +16,7 @@ from xpire.scenes.color_board import (
 )
 from xpire.scenes.lunar_rescue import LunarRescueScene
 from xpire.scenes.ozma_wars import OzmaWarsScene
+from xpire.scenes.solar_fight import SolarFightScene
 from xpire.scenes.space_invaders import SpaceInvadersScene
 from xpire.scenes.space_phantoms import SpacePhantomsScene
 
@@ -310,3 +311,31 @@ class TestSpacePhantomsScene(unittest.TestCase):
         self.assertEqual((memory[0x0000], memory[0x1FFF]), (1, 8))
         self.assertEqual((memory[0x4000], memory[0x4FFF]), (9, 12))
         self.assertIsNone(self.scene.color_maps)
+
+
+class TestSolarFightScene(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.scene = SolarFightScene()
+
+    def test_loads_its_chips_with_mw05_at_0x4000(self):
+        lower, upper = SolarFightScene.CHIP_SETS[0]
+        self.assertEqual(upper, ("mw05", "solfight.t"))
+        for index, name in enumerate(lower + upper, start=1):
+            write(os.path.join(self.directory.name, name), bytes([index]) * 0x800)
+
+        self.scene.load_rom(self.directory.name)
+
+        memory = self.scene.cpu.memory
+        self.assertEqual((memory[0x0000], memory[0x1FFF]), (1, 4))
+        self.assertEqual((memory[0x4000], memory[0x4800], memory[0x4FFF]), (5, 6, 6))
+        self.assertIsNone(self.scene.color_maps)
+
+    def test_mw05_is_required(self):
+        lower, upper = SolarFightScene.CHIP_SETS[0]
+        for name in lower + upper[1:]:
+            write(os.path.join(self.directory.name, name), bytes(0x800))
+        with self.assertRaises(RomNotFound) as context:
+            self.scene.load_rom(self.directory.name)
+        self.assertTrue(context.exception.path.endswith("mw05"))

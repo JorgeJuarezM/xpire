@@ -18,6 +18,7 @@ from xpire.engine import GameManager, GameScene  # noqa: E402
 from xpire.exceptions import XpireError  # noqa: E402
 from xpire.scenes.lunar_rescue import LunarRescueScene  # noqa: E402
 from xpire.scenes.ozma_wars import OzmaWarsScene  # noqa: E402
+from xpire.scenes.solar_fight import SolarFightScene  # noqa: E402
 from xpire.scenes.space_invaders import SpaceInvadersScene  # noqa: E402
 from xpire.scenes.space_phantoms import SpacePhantomsScene  # noqa: E402
 from xpire.scenes.xpire import XpireScene  # noqa: E402
@@ -51,6 +52,11 @@ MACHINES = {
     "SPACEPH": MachineInfo(
         SpacePhantomsScene,
         "Zilec Space Phantoms: Ozma Wars with other graphics, black and white. "
+        "FILE may be the directory of the ROM chips.",
+    ),
+    "SOLFIGHT": MachineInfo(
+        SolarFightScene,
+        "Solar Fight: a bootleg of Ozma Wars, black and white. "
         "FILE may be the directory of the ROM chips.",
     ),
 }
