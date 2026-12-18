@@ -127,6 +127,20 @@ class TestCli(unittest.TestCase):
         scene = game_manager.call_args.args[0]
         self.assertIsInstance(scene, cli.MACHINES["LRESCUE"].scene)
 
+    @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_space_phantoms_from_a_directory(self, game_manager):
+        for index in range(1, 13):
+            with open(
+                os.path.join(self.directory.name, f"sv{index:02}.bin"), "wb"
+            ) as f:
+                f.write(bytes(0x400))
+
+        result = self.invoke("run", "--machine", "spaceph", self.directory.name)
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        scene = game_manager.call_args.args[0]
+        self.assertIsInstance(scene, cli.MACHINES["SPACEPH"].scene)
+
     def test_run_directory_on_a_single_file_machine(self):
         result = self.invoke("run", self.directory.name)
 
