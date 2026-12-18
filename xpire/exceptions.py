@@ -77,6 +77,16 @@ class RomNotFound(XpireError):
         super().__init__(f"ROM not found: {path}")
 
 
+class RomIsADirectory(XpireError):
+    """
+    Raised when a machine that loads a single ROM file is given a directory.
+    """
+
+    def __init__(self, path: str):
+        self.path = path
+        super().__init__(f"ROM is a directory, expected a file: {path}")
+
+
 class RomTooLarge(XpireError):
     """
     Raised when the ROM does not fit in the CPU address space.

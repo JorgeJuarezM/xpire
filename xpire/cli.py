@@ -16,6 +16,7 @@ import click  # noqa: E402
 from xpire.audio import SoundPlayer  # noqa: E402
 from xpire.engine import GameManager, GameScene  # noqa: E402
 from xpire.exceptions import XpireError  # noqa: E402
+from xpire.scenes.ozma_wars import OzmaWarsScene  # noqa: E402
 from xpire.scenes.space_invaders import SpaceInvadersScene  # noqa: E402
 from xpire.scenes.xpire import XpireScene  # noqa: E402
 
@@ -34,6 +35,11 @@ MACHINES = {
         XpireScene,
         "Space Invaders hardware with a background color palette "
         "selected by the program.",
+    ),
+    "OZMAWARS": MachineInfo(
+        OzmaWarsScene,
+        "SNK Ozma Wars: Space Invaders hardware with 4 KB more ROM at 0x4000. "
+        "FILE may be the directory of the ROM chips.",
     ),
 }
 
@@ -62,7 +68,7 @@ def machines() -> None:
 @xpire.command()
 @click.argument(
     "program_file",
-    type=click.Path(exists=True, dir_okay=False, resolve_path=True),
+    type=click.Path(exists=True, dir_okay=True, resolve_path=True),
     required=True,
     metavar="FILE",
 )
