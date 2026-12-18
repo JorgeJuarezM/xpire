@@ -33,3 +33,6 @@ venv/
 
 # Diagnostic ROMs (downloaded by scripts/fetch_test_roms.py)
 tests/integration/roms/
+
+# uv lock file: dependencies come from requirements-dev.txt (make venv)
+uv.lock
