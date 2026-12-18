@@ -2,12 +2,17 @@ import os
 import tempfile
 import unittest
 
+from xpire.constants import Colors
 from xpire.devices.bus import Bus
 from xpire.devices.sound import SOUND_PORT_1, SOUND_PORT_2
 from xpire.exceptions import RomIsADirectory, RomNotFound, RomTooLarge
 from xpire.scenes.ozma_wars import (
     CHIP_SETS,
+    COLOR_MAP_BIT,
+    COLOR_PROMS,
     DIP_SWITCHES_PORT,
+    PALETTE,
+    SCREEN_RED_BIT,
     UNUSED_PORT,
     OzmaWarsCPU,
     OzmaWarsScene,
@@ -134,3 +139,113 @@ class TestOzmaWarsScene(unittest.TestCase):
     def test_space_invaders_rejects_a_directory(self):
         with self.assertRaises(RomIsADirectory):
             SpaceInvadersScene().load_rom(self.directory.name)
+
+
+class TestOzmaWarsColor(unittest.TestCase):
+    """Colour from the PROMs 01.1 and 02.2."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        lower, upper = CHIP_SETS[0]
+        for name in lower + upper:
+            write(self.path(name), bytes(0x800))
+        self.scene = OzmaWarsScene()
+
+    def path(self, name: str) -> str:
+        return os.path.join(self.directory.name, name)
+
+    def write_proms(self, first: bytes, second: bytes) -> None:
+        write(self.path(COLOR_PROMS[0]), first)
+        write(self.path(COLOR_PROMS[1]), second)
+
+    def pixel(self, line: int, x: int):
+        return tuple(self.scene.surface.get_at((x, line)))[:3]
+
+    def test_palette(self):
+        self.assertEqual(PALETTE[0], Colors.BLACK)
+        self.assertEqual(PALETTE[1], Colors.RED)
+        self.assertEqual(PALETTE[2], Colors.BLUE)
+        self.assertEqual(PALETTE[4], Colors.GREEN)
+        self.assertEqual(PALETTE[7], Colors.WHITE)
+
+    def test_without_proms_it_is_black_and_white(self):
+        self.scene.load_rom(self.directory.name)
+        self.assertIsNone(self.scene.color_maps)
+
+        self.scene.cpu.memory[0x2400] = 0xFF
+        self.scene.draw_line(0)
+        self.assertEqual(self.pixel(0, 0), Colors.WHITE)
+
+    def test_each_8x8_block_has_its_color(self):
+        # Row 4 of the PROM is the first 8 lines of video RAM (0x2400).
+        first = bytearray(0x400)
+        first[4 * 32 + 0] = 0x09  # bit 3 is ignored: red
+        first[4 * 32 + 1] = 0x04  # green
+        first[5 * 32 + 0] = 0x02  # next block of 8 lines: blue
+        self.write_proms(bytes(first), bytes(0x400))
+        self.scene.load_rom(self.directory.name)
+        memory = self.scene.cpu.memory
+        for line in (0, 7, 8):
+            memory[0x2400 + line * 32] = 0x01  # leftmost pixel of byte 0
+            memory[0x2400 + line * 32 + 1] = 0x80  # rightmost pixel of byte 1
+            self.scene.draw_line(line)
+
+        self.assertEqual(self.pixel(0, 0), Colors.RED)
+        self.assertEqual(self.pixel(0, 1), Colors.BLACK)  # background
+        self.assertEqual(self.pixel(0, 15), Colors.GREEN)
+        self.assertEqual(self.pixel(7, 0), Colors.RED)
+        self.assertEqual(self.pixel(8, 0), Colors.BLUE)
+
+    def test_port_5_selects_the_second_map(self):
+        second = bytearray(0x400)
+        second[4 * 32] = 0x04
+        self.write_proms(bytes([0x01]) * 0x400, bytes(second))
+        self.scene.load_rom(self.directory.name)
+        self.scene.cpu.memory[0x2400] = 0x01
+
+        self.scene.draw_line(0)
+        self.assertEqual(self.pixel(0, 0), Colors.RED)
+        self.scene.cpu.bus.write(SOUND_PORT_2, COLOR_MAP_BIT)
+        self.scene.draw_line(0)
+        self.assertEqual(self.pixel(0, 0), Colors.GREEN)
+
+    def test_port_3_turns_the_screen_red(self):
+        self.write_proms(bytes([0x04]) * 0x400, bytes(0x400))
+        self.scene.load_rom(self.directory.name)
+        self.scene.cpu.memory[0x2400] = 0x01
+
+        self.scene.cpu.bus.write(SOUND_PORT_1, SCREEN_RED_BIT)
+        self.scene.draw_line(0)
+        self.assertEqual(self.pixel(0, 0), Colors.RED)
+        self.scene.cpu.bus.write(SOUND_PORT_1, 0)
+        self.scene.draw_line(0)
+        self.assertEqual(self.pixel(0, 0), Colors.GREEN)
+
+    def test_loading_a_rom_without_proms_drops_the_colors(self):
+        self.write_proms(bytes(0x400), bytes(0x400))
+        self.scene.load_rom(self.directory.name)
+        self.scene.draw_line(0)
+        write(self.path("ozma.rom"), bytes(0x3000))
+
+        self.scene.load_rom(self.path("ozma.rom"))
+        self.assertIsNone(self.scene.color_maps)
+        self.assertEqual(self.scene._line_tables, {})
+
+    def test_a_missing_prom(self):
+        write(self.path(COLOR_PROMS[0]), bytes(0x400))
+        with self.assertRaises(RomNotFound) as context:
+            self.scene.load_rom(self.directory.name)
+        self.assertEqual(context.exception.path, self.path(COLOR_PROMS[1]))
+
+    def test_a_short_prom_is_padded_with_black(self):
+        self.write_proms(bytes([0x07]) * 0x80, bytes(0x400))
+        self.scene.load_rom(self.directory.name)
+        self.assertEqual(len(self.scene.color_maps[0]), 0x400)
+        self.assertEqual(self.scene.color_maps[0][0x80], 0x00)
+
+    def test_a_prom_too_large(self):
+        self.write_proms(bytes(0x400), bytes(0x401))
+        with self.assertRaises(RomTooLarge) as context:
+            self.scene.load_rom(self.directory.name)
+        self.assertEqual(context.exception.max_size, 0x400)

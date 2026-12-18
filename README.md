@@ -35,8 +35,11 @@ On `XPIRE`, a program selects the background color with `OUT 07h`
 `mw01`-`mw06` (ozmawars) or `oz1`-`oz12` (ozmawars2), or a single file: its
 first 8 KB go to `0x0000` and the rest to `0x4000`. The controls are those of
 Space Invaders. Its sound hardware is not emulated yet: it plays the Space
-Invaders effects on the same ports, which may not match the game. It is drawn
-in black and white (the color PROMs `01.1`/`02.2` are not used).
+Invaders effects on the same ports, which may not match the game. With the
+color PROMs `01.1` and `02.2` in the same directory it is drawn in color (each
+8x8 block of video RAM takes its color from the PROM; bit 5 of port 5 selects
+the second map and bit 2 of port 3 turns the screen red); without them
+(ozmawars2, a single file) it is black and white.
 
 ROMs are not included. Keep yours in `ROMS/` (ignored by git), e.g.
 `ROMS/ozmawars/mw01`.
