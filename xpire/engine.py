@@ -1,4 +1,6 @@
 import sys
+import time
+from typing import Callable
 
 import pygame
 from pygame.surface import Surface
@@ -11,6 +13,9 @@ BG_COLOR = (0x20, 0x22, 0x2E)
 
 
 class GameScene:
+    # Frames per second of the emulated machine.
+    FRAME_RATE = 60.0
+
     def __init__(self):
         self.is_finished = False
 
@@ -24,6 +29,37 @@ class GameScene:
         return Colors.WHITE
 
 
+class FramePacer:
+    """
+    Keep the frames at the machine's rate (e.g. 59.54 Hz), not at a rounded
+    number of milliseconds: each frame is due a fixed period after the
+    previous one, so the rate does not drift.
+
+    If the emulator falls behind by more than a frame, it continues from now
+    instead of running fast to catch up.
+    """
+
+    def __init__(
+        self,
+        rate: float,
+        clock: Callable[[], float] = time.perf_counter,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
+        self.period = 1.0 / rate
+        self.clock = clock
+        self.sleep = sleep
+        self.deadline = None
+
+    def wait(self) -> None:
+        """Wait until the next frame is due."""
+        now = self.clock()
+        if self.deadline is None or now - self.deadline > self.period:
+            self.deadline = now  # first frame, or too far behind
+        elif now < self.deadline:
+            self.sleep(self.deadline - now)
+        self.deadline += self.period
+
+
 class GameManager:
 
     def __init__(self, scene: GameScene, debug: bool = False):
@@ -33,7 +69,8 @@ class GameManager:
         self.screen_size = (800, 600)
 
         self.scene = scene
-        self.clock = pygame.time.Clock()
+        self.clock = pygame.time.Clock()  # measures the fps (debug info)
+        self.pacer = FramePacer(getattr(scene, "FRAME_RATE", GameScene.FRAME_RATE))
         self.screen = pygame.display.set_mode(self.screen_size)
         self.debug_font = None  # created on first use, then reused
         self.debug_session = None
@@ -91,7 +128,8 @@ class GameManager:
     def start(self):
         running = True
         while running:
-            self.clock.tick(60)
+            self.pacer.wait()
+            self.clock.tick()
             self.screen.fill(BG_COLOR)
             frame: Surface = self.next_frame()
 
