@@ -98,6 +98,20 @@ class TestOzmaWarsScene(unittest.TestCase):
                 self.assertEqual(memory[end - 1], len(lower) + len(upper))
                 self.assertEqual(memory[end], 0)
 
+    def test_ozmawars3_takes_the_missing_chips_from_ozmawars2(self):
+        lower, upper = OzmaWarsScene.CHIP_SETS[2]
+        self.assertEqual(lower[:5], ("u36", "u35", "u34", "u33", "u32"))
+        self.assertEqual(upper[2], "u38")
+        self.write_chips(lower + upper, 0x400)
+
+        self.scene.load_rom(self.directory.name)
+
+        memory = self.cpu.memory
+        self.assertEqual(memory[0x0000], 1)  # u36
+        self.assertEqual(memory[0x1000], 5)  # u32
+        self.assertEqual(memory[0x1400], 6)  # oz6
+        self.assertEqual(memory[0x4800], 11)  # u38
+
     def test_load_rom_directory_without_a_known_dump(self):
         with self.assertRaises(RomNotFound) as context:
             self.scene.load_rom(self.directory.name)
