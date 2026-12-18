@@ -5,9 +5,8 @@ Ozma Wars (SNK, 1979), on a Space Invaders board with 4 KB more ROM
 The game builds an OUT instruction in RAM (0x2001) and calls it; the
 ozmawars2 dump uses it with port 0, which the board does not decode.
 
-The ozmawars3 dump (another revision, "SHIN NIHON KIKAKU" in the demo) only
-has the six 1 KB chips that differ (u32-u38); oz6-oz10 and oz12 of
-ozmawars2 complete it. Likewise the ozmawarsmr bootleg only has five
+The ozmawars3 dump (another revision) only has the six 1 KB chips that
+differ (u32-u38); oz6-oz10 and oz12 of ozmawars2 complete it. Likewise the ozmawarsmr bootleg only has five
 (77.1l-84.1b), completed with oz1-oz4 and oz9-oz11.
 """
 
