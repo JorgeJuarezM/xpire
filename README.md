@@ -41,7 +41,7 @@ directory with the chips of a MAME dump, or a single file: its first 8 KB go to
 
 | Machine    | Chips                                                  | Color PROMs     |
 |------------|--------------------------------------------------------|-----------------|
-| `OZMAWARS` | `mw01`-`mw06` (ozmawars) or `oz1`-`oz12` (ozmawars2)   | `01.1`, `02.2`  |
+| `OZMAWARS` | `mw01`-`mw06` (ozmawars), `oz1`-`oz12` (ozmawars2) or `u32`-`u38` (ozmawars3, ***) | `01.1`, `02.2`  |
 | `LRESCUE`  | `lrescue.1`-`lrescue.6`                                | `7643-1.cpu`    |
 | `SPACEPH`  | `sv01.bin`-`sv12.bin` (*)                              | none            |
 | `SOLFIGHT` | `solfight.m`-`solfight.r`, `mw05`, `solfight.t` (**)   | none            |
@@ -52,6 +52,10 @@ Wars: copy `oz2`, `oz4`, `oz10` and `oz11` of ozmawars2 as `sv02.bin`,
 
 (**) Likewise, the Solar Fight dump has no chip for `0x4000`: copy `mw05` of
 ozmawars.
+
+(***) The ozmawars3 dump (another revision, "SHIN NIHON KIKAKU" in the demo)
+only has six chips (`u32`-`u36`, `u38`): copy `oz6`-`oz10` and `oz12` of
+ozmawars2 next to them.
 
 The controls are those of Space Invaders. Their sound hardware is not emulated
 yet: they play the Space Invaders effects on the same ports, which may not match
