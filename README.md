@@ -18,6 +18,7 @@ xpire run -m XPIRE path/to/rom
 xpire run -m OZMAWARS ROMS/ozmawars   # a directory with the ROM chips
 xpire run -m LRESCUE ROMS/lrescue
 xpire run -m SPACEPH ROMS/spaceph
+xpire run -m SOLFIGHT ROMS/solfight
 ```
 
 `python -m xpire ...` works as well.
@@ -31,9 +32,9 @@ and `0x4000-0xFFFF` mirroring `0x0000-0x3FFF`. Writes to the ROM are ignored.
 On `XPIRE`, a program selects the background color with `OUT 07h`
 (0 black, 1 red, 2 green, 3 blue).
 
-`OZMAWARS` (SNK's Ozma Wars, 1979), `LRESCUE` (Taito's Lunar Rescue, 1979) and
-`SPACEPH` (Zilec's Space Phantoms, 1979, Ozma Wars with other graphics) run on
-the same board with 4 KB more ROM at `0x4000-0x4FFF` (`0x4000-0x5FFF` is
+`OZMAWARS` (SNK's Ozma Wars, 1979), `LRESCUE` (Taito's Lunar Rescue, 1979),
+`SPACEPH` (Zilec's Space Phantoms, 1979, Ozma Wars with other graphics) and
+`SOLFIGHT` (Solar Fight, a bootleg of Ozma Wars) run on the same board with 4 KB more ROM at `0x4000-0x4FFF` (`0x4000-0x5FFF` is
 read-only, and only `0x8000-0xFFFF` mirror `0x0000-0x7FFF`). Give them the
 directory with the chips of a MAME dump, or a single file: its first 8 KB go to
 `0x0000` and the rest to `0x4000`.
@@ -43,18 +44,22 @@ directory with the chips of a MAME dump, or a single file: its first 8 KB go to
 | `OZMAWARS` | `mw01`-`mw06` (ozmawars) or `oz1`-`oz12` (ozmawars2)   | `01.1`, `02.2`  |
 | `LRESCUE`  | `lrescue.1`-`lrescue.6`                                | `7643-1.cpu`    |
 | `SPACEPH`  | `sv01.bin`-`sv12.bin` (*)                              | none            |
+| `SOLFIGHT` | `solfight.m`-`solfight.r`, `mw05`, `solfight.t` (**)   | none            |
 
 (*) The MAME dump of Space Phantoms only has the chips that differ from Ozma
 Wars: copy `oz2`, `oz4`, `oz10` and `oz11` of ozmawars2 as `sv02.bin`,
 `sv04.bin`, `sv10.bin` and `sv11.bin`.
+
+(**) Likewise, the Solar Fight dump has no chip for `0x4000`: copy `mw05` of
+ozmawars.
 
 The controls are those of Space Invaders. Their sound hardware is not emulated
 yet: they play the Space Invaders effects on the same ports, which may not match
 the game. With the color PROMs in the same directory they are drawn in color
 (each 8x8 block of video RAM takes its color from the PROM; bit 5 of port 5
 selects the second map and bit 2 of port 3 turns the screen red; a single PROM
-serves both maps); without them (ozmawars2, Space Phantoms, a single file) they
-are black and white.
+serves both maps); without them (ozmawars2, Space Phantoms, Solar Fight, a
+single file) they are black and white.
 
 ROMs are not included. Keep yours in `ROMS/` (ignored by git), e.g.
 `ROMS/ozmawars/mw01`.
