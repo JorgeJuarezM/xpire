@@ -169,13 +169,27 @@ class ColorBoardScene(SpaceInvadersScene):
             self._line_tables[key] = tables
         return tables
 
+    def _choose_chip_set(self, directory: str) -> ChipSet:
+        """
+        The first dump whose chips are all in the directory; else the one
+        with most of them, so that the error names a chip it misses.
+        """
+        best: Optional[ChipSet] = None
+        best_found = 0
+        for chip_set in self.CHIP_SETS:
+            names = tuple(chip_set[0]) + tuple(chip_set[1])
+            found = sum(os.path.isfile(os.path.join(directory, n)) for n in names)
+            if found == len(names):
+                return chip_set
+            if found > best_found:
+                best, best_found = chip_set, found
+        if best is None:
+            first_chips = dict.fromkeys(chips[0][0] for chips in self.CHIP_SETS)
+            raise RomNotFound(os.path.join(directory, " or ".join(first_chips)))
+        return best
+
     def _read_chips(self, directory: str) -> Tuple[bytes, bytes]:
-        for lower_chips, upper_chips in self.CHIP_SETS:
-            if os.path.isfile(os.path.join(directory, lower_chips[0])):
-                break
-        else:
-            names = " or ".join(chips[0][0] for chips in self.CHIP_SETS)
-            raise RomNotFound(os.path.join(directory, names))
+        lower_chips, upper_chips = self._choose_chip_set(directory)
 
         def read(names: Sequence[str]) -> bytes:
             data = b""
