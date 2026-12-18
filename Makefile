@@ -5,10 +5,10 @@
 PYTHON := $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; \
 	elif command -v python3 >/dev/null 2>&1; then echo python3; \
 	else echo python; fi)
-ROM := drafts/invaders.com
+ROM := ROMS/invaders/invaders.rom
 PY_FILES = $(shell git ls-files '*.py')
 
-.PHONY: venv test test_slow test_roms coverage lint format test_asm run_invaders bot_invaders benchmark
+.PHONY: venv test test_slow test_roms coverage lint format test_asm run_invaders bot_invaders benchmark screenshots
 
 # Python version for `make venv` when uv is available (uv downloads it if
 # needed). Its builds include Tk 9, which the debugger window needs; the
@@ -58,20 +58,24 @@ test_asm:
 	$(PYTHON) -m suite8080.asm80 examples/tests.asm -o examples/tests.bin
 	$(PYTHON) -m xpire run examples/tests.bin
 
-# Usage: make run_invaders ROM=path/to/invaders.com
+# Usage: make run_invaders ROM=path/to/invaders.rom
 run_invaders:
 	@test -f "$(ROM)" || { echo "ROM not found: $(ROM) (use: make run_invaders ROM=path/to/rom)"; exit 1; }
 	@$(PYTHON) -c "import click, pygame" 2>/dev/null || { echo "Missing dependencies for $(PYTHON). Run: make venv"; exit 1; }
 	@PYGAME_HIDE_SUPPORT_PROMPT=1 $(PYTHON) -m xpire run "$(ROM)"
 
-# Watch a bot play the first wave. Usage: make bot_invaders ROM=path/to/invaders.com
+# Watch a bot play the first wave. Usage: make bot_invaders ROM=path/to/invaders.rom
 bot_invaders:
 	@test -f "$(ROM)" || { echo "ROM not found: $(ROM) (use: make bot_invaders ROM=path/to/rom)"; exit 1; }
 	@$(PYTHON) -c "import pygame, xpire" 2>/dev/null || { echo "Missing dependencies for $(PYTHON). Run: make venv"; exit 1; }
 	@$(PYTHON) scripts/invaders_bot.py "$(ROM)"
 
 # Emulator speed without a window (the real machine runs at 60 fps).
-# Usage: make benchmark ROM=path/to/invaders.com
+# Usage: make benchmark ROM=path/to/invaders.rom
 benchmark:
 	@test -f "$(ROM)" || { echo "ROM not found: $(ROM) (use: make benchmark ROM=path/to/rom)"; exit 1; }
 	@$(PYTHON) scripts/benchmark.py "$(ROM)"
+
+# Render the README screenshots (docs/screenshots) from the ROMs in ROMS/
+screenshots:
+	$(PYTHON) scripts/screenshots.py ROMS docs/screenshots
