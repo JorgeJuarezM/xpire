@@ -15,18 +15,31 @@ pip install .                 # or: pip install xpire
 xpire machines                # list the available machines
 xpire run path/to/rom         # run a ROM (default machine: SI)
 xpire run -m XPIRE path/to/rom
+xpire run -m OZMAWARS ROMS/ozmawars   # a directory with the ROM chips
 ```
 
 `python -m xpire ...` works as well.
 
 ### Machines
 
-Both machines use the Space Invaders memory map: 8 KB of read-only ROM at
+`SI` and `XPIRE` use the Space Invaders memory map: 8 KB of read-only ROM at
 `0x0000-0x1FFF`, 8 KB of RAM at `0x2000-0x3FFF` (video memory from `0x2400`),
 and `0x4000-0xFFFF` mirroring `0x0000-0x3FFF`. Writes to the ROM are ignored.
 
 On `XPIRE`, a program selects the background color with `OUT 07h`
 (0 black, 1 red, 2 green, 3 blue).
+
+`OZMAWARS` runs SNK's Ozma Wars (1979) on the same board with 4 KB more ROM at
+`0x4000-0x4FFF` (`0x4000-0x5FFF` is read-only, and only `0x8000-0xFFFF` mirror
+`0x0000-0x7FFF`). Give it the directory with the chips of a MAME dump,
+`mw01`-`mw06` (ozmawars) or `oz1`-`oz12` (ozmawars2), or a single file: its
+first 8 KB go to `0x0000` and the rest to `0x4000`. The controls are those of
+Space Invaders. Its sound hardware is not emulated yet: it plays the Space
+Invaders effects on the same ports, which may not match the game. It is drawn
+in black and white (the color PROMs `01.1`/`02.2` are not used).
+
+ROMs are not included. Keep yours in `ROMS/` (ignored by git), e.g.
+`ROMS/ozmawars/mw01`.
 
 ### Sound
 

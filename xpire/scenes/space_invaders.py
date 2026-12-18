@@ -8,7 +8,7 @@ from xpire.devices.bus import Bus
 from xpire.devices.device import Device, P1Controls, Shifter
 from xpire.devices.sound import SOUND_PORT_1, SOUND_PORT_2, SoundBoard
 from xpire.engine import GameScene
-from xpire.exceptions import RomNotFound, RomTooLarge
+from xpire.exceptions import RomIsADirectory, RomNotFound, RomTooLarge
 
 SCREEN_WIDTH = 256
 SCREEN_HEIGHT = 224
@@ -38,10 +38,12 @@ END_SCREEN_INTERRUPT = 0xD7  # RST 2
 
 
 class SpaceInvadersScene(GameScene):
+    # CPU class of the machine; a subclass may change its memory map.
+    CPU = Intel8080
 
     def __init__(self):
         super().__init__()
-        self.cpu = Intel8080()
+        self.cpu = self.CPU()
         self.cpu.address_mask = ADDRESS_MASK
         self.cpu.rom_size = ROM_SIZE
         self.p1_controller = P1Controls()
@@ -73,8 +75,11 @@ class SpaceInvadersScene(GameScene):
 
         Raises:
             RomNotFound: If the file does not exist.
+            RomIsADirectory: If the path is a directory.
             RomTooLarge: If the file is larger than the address space.
         """
+        if os.path.isdir(program_path):
+            raise RomIsADirectory(program_path)
         try:
             file_size = os.path.getsize(program_path)
         except FileNotFoundError as e:
