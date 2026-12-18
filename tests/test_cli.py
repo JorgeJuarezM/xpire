@@ -141,6 +141,20 @@ class TestCli(unittest.TestCase):
         scene = game_manager.call_args.args[0]
         self.assertIsInstance(scene, cli.MACHINES["SPACEPH"].scene)
 
+    @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_solar_fight_from_a_directory(self, game_manager):
+        for name in ("m", "n", "p", "r", "t"):
+            with open(os.path.join(self.directory.name, f"solfight.{name}"), "wb") as f:
+                f.write(bytes(0x800))
+        with open(os.path.join(self.directory.name, "mw05"), "wb") as f:
+            f.write(bytes(0x800))
+
+        result = self.invoke("run", "--machine", "solfight", self.directory.name)
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        scene = game_manager.call_args.args[0]
+        self.assertIsInstance(scene, cli.MACHINES["SOLFIGHT"].scene)
+
     def test_run_directory_on_a_single_file_machine(self):
         result = self.invoke("run", self.directory.name)
 
