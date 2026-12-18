@@ -17,6 +17,7 @@ from xpire.scenes.color_board import (
 from xpire.scenes.lunar_rescue import LunarRescueScene
 from xpire.scenes.ozma_wars import OzmaWarsScene
 from xpire.scenes.space_invaders import SpaceInvadersScene
+from xpire.scenes.space_phantoms import SpacePhantomsScene
 
 
 def write(path: str, data: bytes) -> None:
@@ -288,3 +289,24 @@ class TestLunarRescueScene(unittest.TestCase):
         with self.assertRaises(RomNotFound) as context:
             self.scene.load_rom(self.directory.name)
         self.assertIn("lrescue.1", str(context.exception))
+
+
+class TestSpacePhantomsScene(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.scene = SpacePhantomsScene()
+
+    def test_loads_its_twelve_1kb_chips_in_black_and_white(self):
+        lower, upper = SpacePhantomsScene.CHIP_SETS[0]
+        self.assertEqual(lower[0], "sv01.bin")
+        self.assertEqual(upper[-1], "sv12.bin")
+        for index, name in enumerate(lower + upper, start=1):
+            write(os.path.join(self.directory.name, name), bytes([index]) * 0x400)
+
+        self.scene.load_rom(self.directory.name)
+
+        memory = self.scene.cpu.memory
+        self.assertEqual((memory[0x0000], memory[0x1FFF]), (1, 8))
+        self.assertEqual((memory[0x4000], memory[0x4FFF]), (9, 12))
+        self.assertIsNone(self.scene.color_maps)
