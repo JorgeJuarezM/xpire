@@ -103,6 +103,24 @@ class TestCli(unittest.TestCase):
         self.invoke("run", self.rom)
         self.assertFalse(game_manager.call_args.kwargs["debug"])
 
+    @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_ozma_wars_from_a_directory(self, game_manager):
+        for name in ("mw01", "mw02", "mw03", "mw04", "mw05", "mw06"):
+            with open(os.path.join(self.directory.name, name), "wb") as f:
+                f.write(bytes(0x800))
+
+        result = self.invoke("run", "--machine", "ozmawars", self.directory.name)
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        scene = game_manager.call_args.args[0]
+        self.assertIsInstance(scene, cli.MACHINES["OZMAWARS"].scene)
+
+    def test_run_directory_on_a_single_file_machine(self):
+        result = self.invoke("run", self.directory.name)
+
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn("Error: ROM is a directory", result.output)
+
     def test_pygame_banner_is_hidden(self):
         env = {k: v for k, v in os.environ.items() if k != "PYGAME_HIDE_SUPPORT_PROMPT"}
         completed = subprocess.run(

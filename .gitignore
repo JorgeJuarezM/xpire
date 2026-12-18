@@ -33,3 +33,7 @@ venv/
 
 # Diagnostic ROMs (downloaded by scripts/fetch_test_roms.py)
 tests/integration/roms/
+
+# Local ROMs (not redistributable): run them with e.g.
+#   xpire run --machine OZMAWARS ROMS/ozmawars
+ROMS/
