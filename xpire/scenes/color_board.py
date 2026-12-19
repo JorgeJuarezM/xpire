@@ -31,7 +31,6 @@ from xpire.devices.bus import Bus
 from xpire.devices.memory import ROM
 from xpire.exceptions import RomNotFound, RomTooLarge
 from xpire.scenes.space_invaders import (
-    FRAME_ROW_SIZE,
     RAM_START,
     ROM_MIRROR,
     SCREEN_LINE_SIZE,
@@ -136,19 +135,15 @@ class ColorBoardScene(SpaceInvadersScene):
             proms.append(data.ljust(COLOR_PROM_SIZE, b"\x00"))  # short: black
         return proms[0], proms[-1]
 
-    def draw_line(self, line):
-        """Draw a screen line, each byte with the colour of its 8x8 block."""
+    def line_pixels(self, line) -> bytes:
+        """A screen line, each byte with the colour of its 8x8 block."""
         if self.color_maps is None:
-            super().draw_line(line)
-            return
+            return super().line_pixels(line)
         tables = self._tables_for_line(line)
         memory_base = VIDEO_MEMORY_BASE + line * SCREEN_LINE_SIZE
         start = memory_base - RAM_START
         video_line = self.ram.data[start : start + SCREEN_LINE_SIZE]
-        start = line * FRAME_ROW_SIZE
-        self.framebuffer[start : start + FRAME_ROW_SIZE] = b"".join(
-            [table[value] for table, value in zip(tables, video_line)]
-        )
+        return b"".join([table[value] for table, value in zip(tables, video_line)])
 
     def _tables_for_line(self, line: int) -> List[List[bytes]]:
         """The pixel table of each byte of a line, in the current mode."""

@@ -41,7 +41,6 @@ from xpire.scenes.color_board import (
     ColorBoardScene,
 )
 from xpire.scenes.space_invaders import (
-    FRAME_ROW_SIZE,
     RAM_END,
     RAM_START,
     SCREEN_LINE_SIZE,
@@ -200,8 +199,8 @@ class SpaceChaserScene(ColorBoardScene):
             self._background_rows[key] = colors
         return colors
 
-    def draw_line(self, line):
-        """Draw a line: each byte with its color RAM ink on the background."""
+    def line_pixels(self, line) -> bytes:
+        """A line: each byte with its color RAM ink on the background."""
         offset = VIDEO_MEMORY_BASE - RAM_START + line * SCREEN_LINE_SIZE
         video = self.ram.data[offset : offset + SCREEN_LINE_SIZE]
         # A line is 32 consecutive cells of the color RAM.
@@ -209,8 +208,7 @@ class SpaceChaserScene(ColorBoardScene):
         inks = self.color_ram.cells[start : start + SCREEN_LINE_SIZE]
         backgrounds = self._background_row(offset >> 8)
         table = self._table
-        start = line * FRAME_ROW_SIZE
-        self.framebuffer[start : start + FRAME_ROW_SIZE] = b"".join(
+        return b"".join(
             [
                 table(background, ink & COLOR_BITS)[value]
                 for value, ink, background in zip(video, inks, backgrounds)

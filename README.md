@@ -53,10 +53,20 @@ Like the debugger, the frontend uses Tk and needs Tk 8.6 or newer (see
 | `F` / `F11`    | full screen on / off            |
 | `Esc`          | leave full screen               |
 
-The window opens at the real size of the game, the 224×256 pixels of the
-board (or `--scale` times it), and it can be resized: the game always fills it while keeping its
-proportions. In full screen it takes the whole height of the
-screen, with black bars at the sides. The frontend has a `Full screen` option.
+The game is drawn on a canvas with the proportions of your screen: a border
+around the 224×256 pixels of the board fills the rest, with a thin gray
+frame drawn on it next to the game. The border is drawn by the beam too,
+which goes over each row of the canvas at the same moment of every frame,
+and its color changes every 16 rows through the 8 colors of a TV's color
+bars: all the stripes have the same width, and each row always has the
+same color. The order of the colors is chosen at random when the game
+loads, so it changes from one run to the next.
+
+The window opens at the real size of that canvas, one pixel per pixel of the
+board (or `--scale` times it), and it can be resized: the canvas takes the
+proportions of the window, so the game keeps its own and the border fills
+the rest. In full screen it fills the screen. The frontend has a
+`Full screen` option.
 
 Insert the coin once the attract mode is on screen: a coin inserted while a
 game boots is not counted.
