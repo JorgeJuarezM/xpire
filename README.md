@@ -129,6 +129,13 @@ no sound yet. The sets 2, 3 and 4 are in `ROMS/schasera`, `ROMS/schaserb` and
 
 The screenshots are rendered by `make screenshots` from the ROMs in `ROMS/`.
 
+### How the machines work
+
+[docs/games](docs/games/README.md) documents the original machines: the
+Space Invaders board (CPU, timing, interrupts, shift register, video) and,
+for each game, its memory map, ROM chips, input and output ports, DIP
+switches, color hardware, sound and what xpire emulates of it.
+
 ### More games
 
 [docs/ARCADE_GAMES.md](docs/ARCADE_GAMES.md) lists the 168 games of MAME
