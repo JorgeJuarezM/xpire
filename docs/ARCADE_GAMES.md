@@ -14,10 +14,10 @@ license.
 
 | Tier | Games | What it takes |
 |------|-------|---------------|
-| [0](#tier-0) | 8 | Supported |
+| [0](#tier-0) | 12 | Supported |
 | [1](#tier-1) | 61 | Same machine as Space Invaders or Lunar Rescue |
 | [2](#tier-2) | 24 | Color from PROMs, like Lunar Rescue and Ozma Wars |
-| [3](#tier-3) | 18 | Color RAM |
+| [3](#tier-3) | 14 | Color RAM |
 | [4](#tier-4) | 26 | Special hardware |
 | [5](#tier-5) | 31 | Midway, horizontal screen |
 
@@ -28,6 +28,10 @@ license.
 | Name | Game | Year | Maker | Parent | MAME machine | Notes |
 |------|------|------|-------|--------|--------------|-------|
 | `lrescue` | Lunar Rescue | 1979 | Taito |  | `8080bw:lrescue` | The Lunar Rescue machine of xpire (LRESCUE). |
+| `schaser` | Space Chaser (set 1) | 1979 | Taito |  | `8080bw:schaser` |  |
+| `schasera` | Space Chaser (set 2) | 1979 | Taito | `schaser` | `8080bw:schaser` |  |
+| `schaserb` | Space Chaser (set 3) | 1979 | Taito | `schaser` | `8080bw:schaser` |  |
+| `schaserc` | Space Chaser (set 4) | 1979 | Taito | `schaser` | `8080bw:schaser` |  |
 | `ozmawars` | Ozma Wars (set 1) | 1979 | SNK |  | `8080bw:ozmawars` | The Ozma Wars machine of xpire (OZMAWARS). |
 | `ozmawars2` | Ozma Wars (set 2) | 1979 | SNK | `ozmawars` | `8080bw:ozmawars` | The Ozma Wars machine of xpire (OZMAWARS). |
 | `ozmawars3` | Ozma Wars (set 3) | 1979 | SNK | `ozmawars` | `8080bw:ozmawars` | Added after MAME 0.260. The Ozma Wars machine of xpire (OZMAWARS). |
@@ -141,10 +145,6 @@ license.
 
 | Name | Game | Year | Maker | Parent | MAME machine | Notes |
 |------|------|------|-------|--------|--------------|-------|
-| `schaser` | Space Chaser (set 1) | 1979 | Taito |  | `8080bw:schaser` |  |
-| `schasera` | Space Chaser (set 2) | 1979 | Taito | `schaser` | `8080bw:schaser` |  |
-| `schaserb` | Space Chaser (set 3) | 1979 | Taito | `schaser` | `8080bw:schaser` |  |
-| `schaserc` | Space Chaser (set 4) | 1979 | Taito | `schaser` | `8080bw:schaser` |  |
 | `schasercv` | Space Chaser (CV version - set 1) | 1979 | Taito | `schaser` | `8080bw:schasercv` |  |
 | `schaserm` | Space Chaser (Model Racing bootleg) | 1979 | bootleg (Model Racing) | `schaser` | `8080bw:schaser` |  |
 | `crashrd` | Crash Road (bootleg of Space Chaser) | 1979 | bootleg (Centromatic) | `schaser` | `8080bw:crashrd` |  |
