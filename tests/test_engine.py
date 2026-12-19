@@ -9,9 +9,9 @@ import pygame
 from faker import Faker
 
 from xpire import engine
+from xpire.devices.screen import Screen
 from xpire.engine import (
     BG_COLOR,
-    SCANLINE_SHADE,
     FramePacer,
     GameManager,
     GameScene,
@@ -350,20 +350,19 @@ class TestFullscreen(unittest.TestCase):
         self.assertEqual(window.get_at((0, 0))[:3], engine.BG_COLOR)
 
 
-class CanvasScene(DebuggableScene):
-    """A scene whose canvas takes the proportions it is given."""
+class ScreenScene(DebuggableScene):
+    """A scene with a monitor, as the arcade boards have."""
 
     def __init__(self):
-        super().__init__(pygame.Surface((394, 256)))
-        self.aspects = []
+        self.screen = Screen(256, 224, 38, rotated=True)
+        super().__init__(self.screen.get_frame())
+        self.screen.set_aspect = unittest.mock.Mock(wraps=self.screen.set_aspect)
 
-    def set_display_aspect(self, aspect):
-        self.aspects.append(aspect)
-        width, height = aspect
-        self.surface = pygame.Surface((round(256 * width / height), 256))
+    def get_frame(self):
+        return self.screen.get_frame()
 
 
-class TestDisplayAspect(unittest.TestCase):
+class TestEngineWithAScreen(unittest.TestCase):
     def setUp(self):
         for target, value in (
             ("pygame.display.get_desktop_sizes", [(1800, 1169)]),
@@ -376,22 +375,26 @@ class TestDisplayAspect(unittest.TestCase):
         self.set_mode = patcher.start()
         self.addCleanup(patcher.stop)
         self.set_mode.side_effect = lambda size, flags=0: pygame.Surface(size)
-        self.scene = CanvasScene()
+        self.scene = ScreenScene()
         self.engine = GameManager(self.scene)
 
     def draw(self, window_size):
         window = pygame.Surface(window_size)
+        window.fill(BG_COLOR)
         with unittest.mock.patch("pygame.display.get_surface", return_value=window):
             self.engine.draw(self.scene.get_frame())
         return window
 
+    def aspects(self):
+        return [c.args[0] for c in self.scene.screen.set_aspect.call_args_list]
+
     def test_the_window_opens_with_the_aspect_of_the_screen(self):
-        self.assertEqual(self.scene.aspects, [(1800, 1169)])
+        self.assertEqual(self.aspects(), [(1800, 1169)])
         self.assertEqual(self.engine.window_size, (394, 256))
 
     def test_a_resized_window_gets_a_canvas_of_its_proportions(self):
         window = self.draw((600, 600))
-        self.assertEqual(self.scene.aspects[-1], (600, 600))
+        self.assertEqual(self.aspects()[-1], (600, 600))
         self.assertEqual(self.scene.get_frame().get_size(), (256, 256))
         # The canvas fills the window: no bars of the background.
         self.assertNotEqual(window.get_at((300, 0))[:3], BG_COLOR)
@@ -400,9 +403,9 @@ class TestDisplayAspect(unittest.TestCase):
     def test_the_canvas_changes_only_when_the_size_does(self):
         self.draw((600, 600))
         self.draw((600, 600))
-        self.assertEqual(self.scene.aspects, [(1800, 1169), (600, 600)])
+        self.assertEqual(self.aspects(), [(1800, 1169), (600, 600)])
 
-    def test_a_scene_without_a_canvas_keeps_its_bars(self):
+    def test_a_scene_without_a_screen_keeps_its_bars(self):
         engine = GameManager(DebuggableScene(pygame.Surface((224, 256))))
         window = pygame.Surface((600, 256))
         with unittest.mock.patch("pygame.display.get_surface", return_value=window):
@@ -421,63 +424,21 @@ class TestScanlines(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def engine(self, vertical=False, **options):
-        scene = DebuggableScene(pygame.Surface((4, 4)))
-        scene.LINES_ARE_VERTICAL = vertical
-        return GameManager(scene, **options)
-
-    def gaps(self, mask, vertical=False):
-        """The dark pixels across the lines, as a string: # dark, . lit."""
-        if vertical:
-            pixels = [mask.get_at((x, 0)) for x in range(mask.get_width())]
-        else:
-            pixels = [mask.get_at((0, y)) for y in range(mask.get_height())]
-        return "".join("#" if p[:3] == SCANLINE_SHADE else "." for p in pixels)
-
     def test_the_option_turns_them_on(self):
-        self.assertFalse(self.engine().scanlines)
-        self.assertTrue(self.engine(scanlines=True).scanlines)
+        self.assertFalse(GameManager(ScreenScene()).display.scanlines)
+        engine = GameManager(ScreenScene(), scanlines=True)
+        self.assertTrue(engine.display.scanlines)
 
     def test_s_toggles_them(self):
-        engine = self.engine()
+        engine = GameManager(ScreenScene())
         key = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_s)
         with unittest.mock.patch("pygame.event.get", return_value=[key]):
             engine.handle_events()
-            self.assertTrue(engine.scanlines)
+            self.assertTrue(engine.display.scanlines)
             engine.handle_events()
-            self.assertFalse(engine.scanlines)
+            self.assertFalse(engine.display.scanlines)
 
-    def test_thick_lines_get_a_thin_gap(self):
-        # 4 lines of 6 pixels: a gap of 2 at the end of each one.
-        mask = self.engine().scanline_mask(4, (10, 24))
-        self.assertEqual(self.gaps(mask), "....##" * 4)
-
-    def test_the_gap_is_at_least_a_pixel(self):
-        mask = self.engine().scanline_mask(3, (10, 6))
-        self.assertEqual(self.gaps(mask), ".#.#.#")
-
-    def test_thin_lines_darken_every_other_line(self):
-        mask = self.engine().scanline_mask(6, (10, 6))
-        self.assertEqual(self.gaps(mask), ".#.#.#")
-        mask = self.engine().scanline_mask(8, (10, 4))  # under a pixel each
-        self.assertIn("#", self.gaps(mask))
-
-    def test_a_rotated_monitor_has_vertical_lines(self):
-        mask = self.engine(vertical=True).scanline_mask(2, (8, 3))
-        self.assertEqual(self.gaps(mask, vertical=True), "...#...#")
-        self.assertEqual(self.gaps(mask), "...")  # down the first column
-
-    def test_the_mask_is_made_once_per_size(self):
-        engine = self.engine()
-        mask = engine.scanline_mask(4, (10, 24))
-        self.assertIs(engine.scanline_mask(4, (10, 24)), mask)
-        self.assertIsNot(engine.scanline_mask(4, (10, 48)), mask)
-
-    def test_draw_darkens_the_gaps(self):
-        engine = self.engine(scanlines=True)
-        frame = pygame.Surface((1, 2))  # 2 lines, 4 pixels thick in the window
-        frame.fill((0xFF, 0xFF, 0xFF))
-        window = pygame.Surface((4, 8))
-        with unittest.mock.patch("pygame.display.get_surface", return_value=window):
-            engine.draw(frame)
-        self.assertEqual(self.gaps(window), "...#...#")
+    def test_a_scene_without_a_screen_ignores_them(self):
+        engine = GameManager(DebuggableScene(pygame.Surface((4, 4))), scanlines=True)
+        engine.toggle_scanlines()
+        self.assertIsNone(engine.display)

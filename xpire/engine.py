@@ -11,19 +11,11 @@ from xpire.debugger.session import is_debuggable, open_debugger
 
 BG_COLOR = (0x20, 0x22, 0x2E)
 FULLSCREEN_COLOR = (0, 0, 0)
-# Scanlines: the gap between two lines of the beam takes this part of a
-# line's thickness on screen, and darkens the picture to this shade
-# (multiplied: 0x50 leaves about a third of the light).
-SCANLINE_GAP = 1 / 3
-SCANLINE_SHADE = (0x50, 0x50, 0x50)
 
 
 class GameScene:
     # Frames per second of the emulated machine.
     FRAME_RATE = 60.0
-    # Whether the beam's lines are vertical on screen (a rotated monitor)
-    # or horizontal: the direction of the scanlines.
-    LINES_ARE_VERTICAL = False
 
     def __init__(self):
         self.is_finished = False
@@ -100,13 +92,15 @@ class GameManager:
         self.scene = scene
         self.clock = pygame.time.Clock()  # measures the fps (debug info)
         self.pacer = FramePacer(getattr(scene, "FRAME_RATE", GameScene.FRAME_RATE))
-        # Scanlines: a dark gap between the beam's lines (see
-        # scanline_mask), and the mask for the last size drawn.
-        self.scanlines = scanlines
-        self._scanline_mask = None
-        # The size the scene's canvas was made for (see fit_canvas).
+        # The scene's monitor (xpire.devices.screen.Screen), if it has one:
+        # it makes the picture for the window. Without one the engine
+        # scales the scene's frame itself.
+        self.display = getattr(scene, "screen", None)
+        if self.display is not None:
+            self.display.scanlines = scanlines
+        # The size the monitor's canvas was made for (see fit_canvas).
         self.canvas_area = None
-        if hasattr(scene, "set_display_aspect"):
+        if self.display is not None:
             # The window opens with the proportions of the screen.
             self.fit_canvas(pygame.display.get_desktop_sizes()[0])
         width, height = self.first_window_size()
@@ -134,41 +128,9 @@ class GameManager:
         return screen
 
     def toggle_scanlines(self) -> None:
-        self.scanlines = not self.scanlines
-
-    def scanline_mask(self, lines: int, size: Tuple[int, int]) -> Surface:
-        """
-        A mask to multiply over a picture of ``lines`` beam lines drawn at
-        ``size``: white, with a dark gap at the end of each line, a third
-        of its thickness on screen (at least 1 pixel), so that every line
-        of the game is still seen, as on a CRT. Lines thinner than 2 pixels
-        have no room for a gap: then every other line is darkened instead.
-        """
-        vertical = getattr(self.scene, "LINES_ARE_VERTICAL", False)
-        key = (lines, size, vertical)
-        if self._scanline_mask is not None and self._scanline_mask[0] == key:
-            return self._scanline_mask[1]
-        mask = Surface(size)
-        mask.fill((0xFF, 0xFF, 0xFF))
-        length = size[0] if vertical else size[1]
-        across = size[1] if vertical else size[0]
-        for line in range(lines):
-            start = length * line // lines
-            end = length * (line + 1) // lines
-            thickness = end - start
-            if thickness >= 2:
-                gap = max(1, round(thickness * SCANLINE_GAP))
-                start = end - gap
-            elif line % 2 == 0:
-                continue
-            gap_rect = (
-                (start, 0, end - start, across)
-                if vertical
-                else (0, start, across, end - start)
-            )
-            mask.fill(SCANLINE_SHADE, gap_rect)
-        self._scanline_mask = (key, mask)
-        return mask
+        """Turn the monitor's scanlines on or off, if the scene has one."""
+        if self.display is not None:
+            self.display.scanlines = not self.display.scanlines
 
     def toggle_fullscreen(self) -> None:
         if not self.fullscreen:
@@ -231,38 +193,29 @@ class GameManager:
 
     def fit_canvas(self, area: Tuple[int, int]) -> bool:
         """
-        Give the scene's canvas the proportions of ``area``, if the scene
-        can (a border fills the rest) and they changed. Returns True if the
-        canvas changed.
+        Give the monitor's canvas the proportions of ``area`` if they
+        changed (a border fills the rest). Returns True if it changed.
         """
-        set_display_aspect = getattr(self.scene, "set_display_aspect", None)
-        if set_display_aspect is None or area == self.canvas_area:
+        if self.display is None or area == self.canvas_area:
             return False
         self.canvas_area = area
-        set_display_aspect(area)
+        self.display.set_aspect(area)
         return True
 
     def draw(self, frame: Surface) -> None:
         """Draw the frame as large as the window or screen allows."""
         self.screen = pygame.display.get_surface() or self.screen
         size = self.screen.get_size()
-        if self.fit_canvas(size):
-            # Resized: the canvas takes the new proportions, so the border
-            # fills the window or the screen.
-            frame = self.scene.get_frame()
-        # Black bars around the game in full screen, as on a cabinet, if
-        # the scene has no border to fill them.
+        if self.display is not None:
+            # The monitor fills the window: its canvas takes the window's
+            # proportions whenever they change.
+            self.fit_canvas(size)
+            self.screen.blit(self.display.render(size), (0, 0))
+            return
+        # Black bars around the game in full screen, as on a cabinet.
         self.screen.fill(FULLSCREEN_COLOR if self.fullscreen else BG_COLOR)
         rect = fit(frame.get_size(), size)
-        if self.canvas_area is not None:
-            rect = self.screen.get_rect()  # the canvas has its proportions
-        picture = pygame.transform.scale(frame, rect.size)
-        if self.scanlines:
-            vertical = getattr(self.scene, "LINES_ARE_VERTICAL", False)
-            lines = frame.get_width() if vertical else frame.get_height()
-            mask = self.scanline_mask(lines, rect.size)
-            picture.blit(mask, (0, 0), special_flags=pygame.BLEND_MULT)
-        self.screen.blit(picture, rect)
+        self.screen.blit(pygame.transform.scale(frame, rect.size), rect)
 
     def start(self):
         running = True

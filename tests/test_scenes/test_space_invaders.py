@@ -421,24 +421,28 @@ class TestSpaceInvadersScene(ColorBaseTest):
 
         poke(self.scene.cpu, 0x2400, [0xFF] * 0x20)
         self.scene.draw_line(0)
-        for i in range(self.scene.surface.get_width()):
-            self.assertEqual(self.scene.surface.get_at((i, 0)), Colors.RED)
-            self.assertNotEqual(self.scene.surface.get_at((i, 1)), Colors.RED)
+        for i in range(self.scene.screen.surface.get_width()):
+            self.assertEqual(self.scene.screen.surface.get_at((i, 0)), Colors.RED)
+            self.assertNotEqual(self.scene.screen.surface.get_at((i, 1)), Colors.RED)
 
     def test_draw_line_bit_0_is_the_leftmost_pixel(self):
         poke(self.scene.cpu, 0x2400 + 5 * 32, 0b00000101)
         self.scene.draw_line(5)
 
-        lit = [x for x in range(8) if self.scene.surface.get_at((x, 5)) == Colors.WHITE]
+        lit = [
+            x
+            for x in range(8)
+            if self.scene.screen.surface.get_at((x, 5)) == Colors.WHITE
+        ]
         self.assertEqual(lit, [0, 2])
-        self.assertEqual(self.scene.surface.get_at((1, 5)), Colors.BLACK)
+        self.assertEqual(self.scene.screen.surface.get_at((1, 5)), Colors.BLACK)
 
     def test_draw_line_maps_each_byte_to_8_pixels(self):
         poke(self.scene.cpu, 0x2400 + 31, 0x80)  # last byte of line 0
         self.scene.draw_line(0)
 
-        self.assertEqual(self.scene.surface.get_at((255, 0)), Colors.WHITE)
-        self.assertEqual(self.scene.surface.get_at((247, 0)), Colors.BLACK)
+        self.assertEqual(self.scene.screen.surface.get_at((255, 0)), Colors.WHITE)
+        self.assertEqual(self.scene.screen.surface.get_at((247, 0)), Colors.BLACK)
 
     def test_pixel_table_is_cached_per_color_pair(self):
         table = self.scene.pixel_table(Colors.BLACK, Colors.WHITE)

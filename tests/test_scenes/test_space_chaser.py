@@ -164,7 +164,7 @@ class TestSpaceChaserVideo(unittest.TestCase):
 
     def pixel(self, line: int, x: int) -> tuple:
         start = line * FRAME_ROW_SIZE + x * 3
-        return tuple(self.scene.framebuffer[start : start + 3])
+        return tuple(self.scene.screen.framebuffer[start : start + 3])
 
     def test_ink_from_color_ram_on_a_blue_background(self):
         poke(self.scene.cpu, VIDEO_MEMORY_BASE, 0x01)  # leftmost pixel of line 0
