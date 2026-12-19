@@ -1,123 +1,63 @@
 """
-Sound for the boards: effects that imitate their circuits, and the stream
-that plays the board's speaker through pygame.mixer.
+Sound for the boards: the stream that plays the board's speaker on the
+computer's sound card, and the saucer, still an imitation.
 
-The waveforms imitate the arcade's analog sound circuits (ported from the
-author's `emu` project). They are generated at start-up with the standard
-library, so no sample files or extra dependencies are needed. They stand in
-for the circuits themselves until those are emulated: ``EffectVoices``
-plays them as a source of the board's speaker (xpire.devices.speaker), so
-they sound at the tick the program starts them.
+The board's effects come from its circuits (xpire.devices.invaders_audio),
+except the flying saucer, made by an SN76477 chip that is not emulated yet:
+until it is, ``EffectVoices`` plays a waveform that imitates it (ported
+from the author's `emu` project), generated at start-up, as a source of the
+board's speaker, so it sounds at the tick the program starts it.
 """
 
 import math
-import random
 import sys
 import threading
-from typing import Callable, Dict, List
+from typing import Dict, List
 
 import pygame
 
 from xpire.devices.sound import Sounds
 from xpire.devices.speaker import SAMPLE_RATE
 
-NOISE_SEED = 1978  # the noise is the same on every run
-
-Wave = Callable[[float, float], float]  # (time, phase) -> sample
-
-
-def _sweep(start: float, end: float, duration: float) -> Callable[[float], float]:
-    """Frequency that goes linearly from start to end over duration."""
-    return lambda t: start + (end - start) * t / duration
-
 
 def synthesize(name: str, rate: int) -> List[float]:
-    """Return the samples (-1.0..1.0) of a sound effect at the given rate."""
-    noise = random.Random(NOISE_SEED).uniform
-
-    def render(duration: float, frequency: Callable[[float], float], shape: Wave):
-        samples, phase = [], 0.0
-        for i in range(int(rate * duration)):
-            t = i / rate
-            samples.append(shape(t, phase))
-            phase += frequency(t) / rate
-        return samples
-
-    def sine(phase: float) -> float:
-        return math.sin(2 * math.pi * phase)
-
-    def square(phase: float) -> float:
-        return 1.0 if (phase % 1.0) < 0.5 else -1.0
-
-    if name == Sounds.SHOT:
-        # Laser: fast downward sweep.
-        return render(
-            0.22,
-            _sweep(1500, 200, 0.22),
-            lambda t, p: sine(p) * math.exp(-t * 8),
-        )
-    if name == Sounds.INVADER_DIE:
-        # Short, crisp pop of noise and tone.
-        return render(
-            0.12,
-            lambda t: 320,
-            lambda t, p: (0.7 * noise(-1, 1) + 0.3 * sine(p)) * math.exp(-t * 25),
-        )
-    if name == Sounds.PLAYER_DIE:
-        # Low rumble.
-        return render(
-            0.55,
-            lambda t: 80,
-            lambda t, p: (0.8 * noise(-1, 1) + 0.5 * sine(p)) * math.exp(-t * 4),
-        )
-    fleet = {
-        Sounds.FLEET_1: 88.0,
-        Sounds.FLEET_2: 78.0,
-        Sounds.FLEET_3: 70.0,
-        Sounds.FLEET_4: 62.0,
-    }
-    if name in fleet:
-        # The fleet's march: four descending low tones.
-        return render(
-            0.08,
-            lambda t: fleet[name],
-            lambda t, p: square(p) * math.exp(-t * 20),
-        )
-    if name == Sounds.UFO:
-        # Warble; 0.5 s holds whole cycles of carrier and vibrato, so it
-        # loops without a click.
-        return render(
-            0.5,
-            lambda t: 520 + 120 * math.sin(2 * math.pi * 8 * t),
-            lambda t, p: 0.4 * sine(p),
-        )
-    if name == Sounds.UFO_HIT:
-        return render(0.35, lambda t: 0, lambda t, p: noise(-1, 1) * math.exp(-t * 8))
-    if name == Sounds.EXTENDED_PLAY:
-        # Chime.
-        return render(0.4, lambda t: 987.77, lambda t, p: sine(p) * math.exp(-t * 5))
-    raise ValueError(f"Unknown sound: {name}")
+    """Return the samples (-1.0..1.0) of an imitated effect at the rate."""
+    if name != Sounds.UFO:
+        raise ValueError(f"Unknown sound: {name}")
+    # Warble; 0.5 s holds whole cycles of carrier and vibrato, so it loops
+    # without a click.
+    samples, phase = [], 0.0
+    for i in range(int(rate * 0.5)):
+        t = i / rate
+        samples.append(0.4 * math.sin(2 * math.pi * phase))
+        phase += (520 + 120 * math.sin(2 * math.pi * 8 * t)) / rate
+    return samples
 
 
 class EffectVoices:
     """
     The sound board's player (see xpire.devices.sound.Player) and a source
-    of its speaker: it mixes the effects that are sounding, from the
-    position each one has reached.
+    of its speaker: it plays the imitated effects, from the position each one
+    has reached, and ignores the ones the circuits make.
     """
+
+    VOLUME = 0.5  # as the SN76477's route to the speaker in MAME
 
     def __init__(self, rate: int = SAMPLE_RATE) -> None:
         self.sounds: Dict[str, List[float]] = {
-            name: synthesize(name, rate) for name in Sounds.ALL
+            Sounds.UFO: [v * self.VOLUME for v in synthesize(Sounds.UFO, rate)]
         }
         # Each voice: [samples, position, looping].
         self.voices: List[list] = []
 
     def play(self, name: str) -> None:
-        self.voices.append([self.sounds[name], 0, False])
+        if name in self.sounds:
+            self.voices.append([self.sounds[name], 0, False])
 
     def set_looping(self, name: str, active: bool) -> None:
-        samples = self.sounds[name]
+        samples = self.sounds.get(name)
+        if samples is None:
+            return
         self.voices = [voice for voice in self.voices if voice[0] is not samples]
         if active:
             self.voices.append([samples, 0, True])
@@ -225,8 +165,9 @@ class AudioStream:
 
 def attach_sound(scene) -> bool:
     """
-    Make the scene's board sound: its effects on its speaker, and the
-    speaker on the computer's sound card. Returns False if there is none.
+    Make the scene's board sound: the imitated saucer on its speaker (its
+    circuits already are), and the speaker on the computer's sound card.
+    Returns False if there is no sound card.
     """
     speaker = scene.speaker
     stream = AudioStream(speaker.rate)

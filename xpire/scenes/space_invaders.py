@@ -9,6 +9,7 @@ from xpire.devices.bus import Bus
 from xpire.devices.clock import ClockDivider, Oscillator
 from xpire.devices.device import Device, P1Controls, Shifter
 from xpire.devices.interrupt import InterruptFlipFlop
+from xpire.devices.invaders_audio import InvadersAudio
 from xpire.devices.memory import RAM, ROM, MemoryBus
 from xpire.devices.scheduler import Scheduler
 from xpire.devices.sound import SOUND_PORT_1, SOUND_PORT_2, SoundBoard
@@ -149,10 +150,12 @@ class SpaceInvadersScene(GameScene):
         self.cpu.bus.add_device(Bus.Address.P1_CONTROLLER, self.p1_controller)
         self.cpu.bus.add_device(Bus.Address.P2_CONTROLLER, Device())
         self.cpu.bus.add_device(Bus.Address.DUMMY_DEVICE, Device())
-        # The speaker renders the board's sound on its timeline. Silent until
-        # something plays on it and it has an output (xpire.audio.attach_sound).
+        # The speaker renders the board's sound on its timeline: its sound
+        # circuits, driven by ports 3 and 5. It renders nothing until it has
+        # an output (xpire.audio.attach_sound).
         self.speaker = Speaker(self.scheduler)
         self.sound_board = SoundBoard(speaker=self.speaker)
+        self.speaker.sources.append(InvadersAudio(self.sound_board, self.speaker.rate))
         self.cpu.bus.add_device(Bus.Address.SOUND, self.sound_board)
         self.cpu.bus.write_mapping[SOUND_PORT_1] = Bus.Address.SOUND
         self.cpu.bus.write_mapping[SOUND_PORT_2] = Bus.Address.SOUND

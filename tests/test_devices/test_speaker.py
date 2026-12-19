@@ -7,7 +7,7 @@ import unittest.mock
 from tests.memory import poke
 from xpire.devices.clock import Oscillator
 from xpire.devices.scheduler import Scheduler
-from xpire.devices.speaker import MAX_LEVEL, SAMPLE_RATE, VOLUME, Speaker
+from xpire.devices.speaker import MAX_LEVEL, SAMPLE_RATE, Speaker
 from xpire.scenes.space_invaders import SpaceInvadersScene
 
 TICKS_PER_SAMPLE = 832  # 19.968 MHz / 24 kHz
@@ -60,7 +60,7 @@ class TestSpeaker(unittest.TestCase):
         self.speaker.sources += [Constant(0.25), Constant(0.25)]
         self.scheduler.advance(3 * TICKS_PER_SAMPLE)
         self.speaker.flush()
-        self.assertEqual(self.output.written, [[int(0.5 * VOLUME * MAX_LEVEL)] * 3])
+        self.assertEqual(self.output.written, [[int(0.5 * MAX_LEVEL)] * 3])
 
     def test_clips_what_does_not_fit(self) -> None:
         self.speaker.sources += [Constant(5.0), Constant(-0.0)]
