@@ -25,6 +25,19 @@ this folder runs on it.
 The video hardware counts pixels and lines; the CPU runs from the same
 crystal, so a line always lasts the same number of CPU cycles.
 
+There is no clock chip (the 8224 that many 8080 systems use divides its
+crystal by 9, and this board needs 10). A 19.968 MHz oscillator is divided by
+counters: by 10 for the CPU and by 4 for the pixel clock (the counter at C7
+and the flip-flop at B5). The pixel clock drives the two sync chains:
+
+- **Horizontal** (counters D5 and E5, 8 bits): when it overflows it toggles
+  the HBLANK flip-flop (A5) and reloads 0 (HBLANK ends) or 192 (HBLANK
+  begins): 256 + 64 = 320 pixels per line.
+- **Vertical** (counters E6 and E7, 8 bits): it counts once per line, at the
+  end of HBLANK. When it overflows it toggles VBLANK and reloads 32 or 218:
+  224 + 38 = 262 lines. During the visible lines it counts `0x20`–`0xFF`, and
+  during VBLANK `0xDA`–`0xFF`.
+
 | | Value |
 |---|---|
 | Pixel clock | 19.968 MHz ÷ 4 = 4.992 MHz |
@@ -109,9 +122,11 @@ visible to the CPU.
 Two interrupts per frame tell the program where the beam is, so that it
 can redraw the half of the screen that is not being drawn at that moment.
 
-A D flip-flop raises the CPU's INT line when the vertical counter reaches
-two values; the interrupt vector (the instruction the CPU executes) comes
-from bit 6 of that counter: `0xC7 | (64V << 4) | (!64V << 3)`.
+A D flip-flop (E3) raises the CPU's INT line. It is clocked by
+`!(64V | !128V) | VBLANK`, decoded from the vertical chain: the signal rises
+when the counter reaches `0x80` (128V set, 64V clear) and when VBLANK begins
+(`0xDA`). The interrupt vector (the instruction the CPU executes) comes from
+bit 6 of that counter: `0xC7 | (64V << 4) | (!64V << 3)`.
 
 | When | Vertical counter | Line | Vector |
 |------|------------------|------|--------|
@@ -119,8 +134,16 @@ from bit 6 of that counter: `0xC7 | (64V << 4) | (!64V << 3)`.
 | end of the screen | `0xDA`, in vertical blank | 224 | `RST 2` (`0xD7`, calls `0x0010`) |
 
 So the interrupts come 128 lines (16,384 cycles) and 134 lines (17,152
-cycles) apart. The CPU only takes them with interrupts enabled (`EI`);
-taking one costs 11 cycles and disables them again.
+cycles) apart.
+
+The flip-flop holds INT until the CPU takes the interrupt. The 8080 samples
+INT at the end of each instruction, but only takes it with interrupts
+enabled (`EI`, which takes effect after the next instruction): an interrupt
+raised while they are disabled waits for them. When it takes it, the CPU
+acknowledges; that clears the flip-flop, and the board puts the vector on
+the data bus, from the vertical counter at that moment. Taking it costs
+11 cycles and disables interrupts again. MAME models it so
+(`interrupt_trigger` and `interrupt_vector` in `mw8080bw.cpp`).
 
 ## Shift register
 
@@ -171,10 +194,22 @@ program that hangs restarts by itself.
 
 ## In xpire
 
-- `xpire/scenes/space_invaders.py` emulates the board: 33,536 cycles per
-  frame in lines of 128, the interrupts at the start of lines 96 and 224,
-  the shift register (`xpire/devices/device.py`, `Shifter`) and the
-  framebuffer, drawn line by line as the beam would.
+- `xpire/scenes/space_invaders.py` emulates the board on a timeline of
+  master clock ticks (`xpire/devices/scheduler.py`, `Scheduler`), as MAME
+  does with its timers. The clocks are devices (`xpire/devices/clock.py`:
+  `Oscillator`, `ClockDivider`), and so are the sync chains
+  (`xpire/devices/sync_chain.py`: `CounterChain`, `SyncChain`), which
+  schedule an event at each overflow of the horizontal chain:
+  - when HBLANK begins, the line the beam has just drawn is copied from
+    video memory to the framebuffer;
+  - when a line begins, the INT flip-flop (`xpire/devices/interrupt.py`,
+    `InterruptFlipFlop`) sees its clock signal, decoded from the vertical
+    chain, and holds the CPU's INT line until the CPU takes the interrupt
+    and reads the vector.
+
+  The CPU runs between those events, and sees them between instructions.
+  The scene also emulates the shift register (`xpire/devices/device.py`,
+  `Shifter`).
 - The window shows the frames at 59.54 Hz (`xpire/engine.py`, `FramePacer`)
   and rotates the picture as the monitor was.
 - The CPU has no memory of its own: it reads and writes through a memory

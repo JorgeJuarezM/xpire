@@ -15,12 +15,18 @@ from tests.memory import peek, poke
 from xpire.constants import Colors
 from xpire.exceptions import RomNotFound, RomTooLarge
 from xpire.scenes.space_invaders import (
+    CPU_CLOCK,
+    CPU_FREQUENCY,
     CYCLES_PER_FRAME,
     CYCLES_PER_LINE,
     FRAME_RATE,
     LINES_PER_FRAME,
+    MASTER_CLOCK,
+    PIXEL_CLOCK,
     SCREEN_HEIGHT,
     SpaceInvadersScene,
+    interrupt_clock,
+    interrupt_vector,
 )
 
 fake = Faker()
@@ -233,34 +239,116 @@ class TestSpaceInvadersScene(ColorBaseTest):
             self.scene.handle_events()
             self.scene.p1_controller.write.assert_called_with(0x40)
 
-    @unittest.mock.patch("xpire.scenes.space_invaders.CYCLES_PER_LINE", 1)
-    @unittest.mock.patch("xpire.scenes.space_invaders.LINES_PER_FRAME", 1)
     def test_update(self):
-        def mock_execute_instruction():
-            self.scene.cpu.cycles += 1
-
-        self.scene.cpu.execute_instruction = mock_execute_instruction
         self.scene.handle_events = unittest.mock.Mock()
-        self.scene.handle_interrupts = unittest.mock.Mock()
-        self.scene.draw_line = unittest.mock.Mock()
-
+        self.scene.run_frame = unittest.mock.Mock()
         self.scene.update()
         self.scene.handle_events.assert_called_once()
-        self.scene.handle_interrupts.assert_called_once()
-        self.scene.draw_line.assert_called_once()
+        self.scene.run_frame.assert_called_once()
 
-    def test_handle_interrupts(self):
-        self.scene.cpu.execute_interrupt = unittest.mock.Mock()
+    def test_the_board_timeline(self):
+        self.assertEqual(self.scene.cpu_period, 10)
+        self.assertEqual(self.scene.pixel_period, 4)
+        self.assertEqual(self.scene.frame_ticks, 320 * 262 * 4)
+        self.assertEqual(MASTER_CLOCK.frequency, 19_968_000)
+        self.assertEqual(CPU_CLOCK.frequency, 1_996_800)
+        self.assertEqual(PIXEL_CLOCK.frequency, 4_992_000)
+        self.assertEqual(CPU_FREQUENCY, 1_996_800)
 
-        self.scene.handle_interrupts(line_number=95)
-        self.scene.handle_interrupts(line_number=223)
-        self.scene.cpu.execute_interrupt.assert_not_called()
+    def test_frames_keep_their_length_over_many_frames(self):
+        # MOV A,M (7 cycles) overshoots the end of most frames; the frames
+        # still start every 33,536 cycles on the timeline.
+        program = bytes([0x7E] * 0x10) + bytes([0xC3, 0x00, 0x00])
+        executed = self.run_program(program, 20)
+        self.assertLess(abs(sum(executed) - 20 * CYCLES_PER_FRAME), 10)
+        self.assertEqual(self.scene.frame_end, 21 * self.scene.frame_ticks)
 
-        self.scene.handle_interrupts(line_number=96)  # middle of the screen
-        self.scene.cpu.execute_interrupt.assert_called_once_with(0xCF)
+    def test_interrupt_clock_and_vector(self):
+        self.assertFalse(interrupt_clock(0x7F, False))
+        self.assertTrue(interrupt_clock(0x80, False))
+        self.assertFalse(interrupt_clock(0xC0, False))
+        self.assertTrue(interrupt_clock(0xDA, True))
+        self.assertEqual(interrupt_vector(0x80), 0xCF)  # RST 1
+        self.assertEqual(interrupt_vector(0xDA), 0xD7)  # RST 2
 
-        self.scene.handle_interrupts(line_number=224)  # vertical blank
-        self.scene.cpu.execute_interrupt.assert_called_with(0xD7)
+    def run_until_line(self, line: int) -> None:
+        self.scene.handle_events = unittest.mock.Mock()
+        self.scene.run_frame(should_stop=lambda: self.scene.line >= line)
+
+    def test_int_is_raised_on_line_96(self):
+        # NOPs with interrupts disabled: INT rises and stays asserted.
+        poke(self.scene.cpu, 0, bytes(0x100))
+        self.run_until_line(95)
+        self.assertFalse(self.scene.cpu.int_line)
+        self.run_until_line(97)
+        self.assertTrue(self.scene.cpu.int_line)
+        self.assertTrue(self.scene.int_flip_flop.output)
+
+    def test_an_interrupt_raised_while_disabled_waits_for_ei(self):
+        # DI; NOPs... At line 96 interrupts are disabled: INT stays asserted
+        # until EI, and the CPU takes it after the instruction that follows.
+        cpu = self.scene.cpu
+        poke(cpu, 0, [0xF3] + [0x00] * 0x3FF)
+        cpu.SP = 0x2400
+        self.run_until_line(100)
+        self.assertTrue(cpu.int_line)
+        self.assertEqual(cpu.PC >= 0x10, True)
+
+        poke(cpu, cpu.PC, [0xFB, 0x00, 0x00])  # EI; NOP; NOP
+        ei_at = cpu.PC
+        cpu.execute_instruction()  # EI
+        cpu.execute_instruction()  # NOP: interrupts not active yet
+        self.assertEqual(cpu.PC, ei_at + 2)
+        self.assertTrue(cpu.int_line)
+        cpu.execute_instruction()  # takes RST 1 instead of the second NOP
+        self.assertEqual(cpu.PC, 0x0008)
+        self.assertFalse(cpu.int_line)
+        self.assertEqual(peek(cpu, 0x23FE) | peek(cpu, 0x23FF) << 8, ei_at + 2)
+
+    def test_the_vector_is_read_when_the_cpu_takes_the_interrupt(self):
+        # Interrupts disabled from line 96 until VBLANK: the board puts the
+        # vector of the line where the CPU takes it.
+        self.scene.sync_chain.vertical.counter = 0xDA
+        self.scene.sync_chain.vertical.blank = True
+        self.assertEqual(self.scene.acknowledge_interrupt(), 0xD7)
+        self.scene.sync_chain.vertical.counter = 0x80
+        self.scene.sync_chain.vertical.blank = False
+        self.assertEqual(self.scene.acknowledge_interrupt(), 0xCF)
+        self.assertFalse(self.scene.int_flip_flop.output)
+
+    def test_lines_are_drawn_when_hblank_begins(self):
+        drawn = []
+        self.scene.draw_line = lambda line: drawn.append(
+            (line, self.scene.scheduler.now)
+        )
+        self.scene.handle_events = unittest.mock.Mock()
+        self.scene.run_frame()
+        self.assertEqual([line for line, _ in drawn], list(range(SCREEN_HEIGHT)))
+        # After the 256 visible pixels of the line (1,024 ticks), or the
+        # instruction that reaches them.
+        line, now = drawn[1]
+        self.assertTrue(1280 + 1024 <= now < 1280 + 1024 + 18 * 10)
+
+    def test_step_instruction_walks_to_the_end_of_the_frame(self):
+        # NOPs: 4 cycles, 40 ticks each.
+        self.scene.handle_events = unittest.mock.Mock()
+        steps = 0
+        while not self.scene.step_instruction():
+            steps += 1
+        self.assertEqual(self.scene.frame_count, 1)
+        self.assertEqual(steps + 1, -(-self.scene.frame_ticks // 40))
+        self.assertFalse(self.scene.frame_in_progress)
+
+    def test_run_frame_stops_and_resumes_at_the_same_point(self):
+        self.scene.handle_events = unittest.mock.Mock()
+        completed = self.scene.run_frame(should_stop=lambda: self.scene.cpu.PC == 3)
+        self.assertFalse(completed)
+        self.assertEqual(self.scene.cpu.PC, 3)
+        self.assertTrue(self.scene.frame_in_progress)
+        self.assertEqual(self.scene.frame_count, 0)
+
+        self.assertTrue(self.scene.run_frame())
+        self.assertEqual(self.scene.frame_count, 1)
 
     def test_timing_of_the_board(self):
         self.assertEqual(CYCLES_PER_LINE, 128)
@@ -292,14 +380,6 @@ class TestSpaceInvadersScene(ColorBaseTest):
         program = bytes(0x10) + bytes([0xC3, 0x00, 0x00])  # NOPs; JMP 0
         executed = self.run_program(program, 3)
         self.assertTrue(all(abs(c - CYCLES_PER_FRAME) <= 10 for c in executed))
-
-    def test_cycles_past_the_end_of_a_line_count_for_the_next_one(self):
-        # MOV A,M (7 cycles) overshoots most lines; over many frames the
-        # average stays at 33,536 cycles per frame.
-        program = bytes([0x7E] * 0x10) + bytes([0xC3, 0x00, 0x00])
-        executed = self.run_program(program, 20)
-        self.assertLess(abs(sum(executed) - 20 * CYCLES_PER_FRAME), 10)
-        self.assertLess(self.scene.cpu.cycles, 10)  # the carry is small
 
     def test_vertical_blank_lines_are_not_drawn(self):
         self.scene.draw_line = unittest.mock.Mock()
@@ -382,42 +462,6 @@ class TestSpaceInvadersScene(ColorBaseTest):
         self.assertEqual(
             [c.args[0] for c in player.play.call_args_list], ["shot", "fleet1"]
         )
-
-    @unittest.mock.patch("xpire.scenes.space_invaders.CYCLES_PER_LINE", 8)
-    @unittest.mock.patch("xpire.scenes.space_invaders.LINES_PER_FRAME", 2)
-    def test_step_instruction_walks_lines_and_frames(self):
-        # NOPs (4 cycles): two per line, two lines per frame.
-        self.scene.handle_interrupts = unittest.mock.Mock()
-
-        results = [self.scene.step_instruction() for _ in range(4)]
-
-        self.assertEqual(results, [False, False, False, True])
-        self.assertEqual(self.scene.cpu.PC, 4)
-        self.assertEqual(self.scene.frame_count, 1)
-        self.assertEqual(self.scene.line, 0)
-        self.assertEqual(self.scene.handle_interrupts.call_count, 2)
-
-    @unittest.mock.patch("xpire.scenes.space_invaders.CYCLES_PER_LINE", 8)
-    @unittest.mock.patch("xpire.scenes.space_invaders.LINES_PER_FRAME", 2)
-    def test_run_frame_stops_and_resumes_at_the_same_point(self):
-        self.scene.handle_interrupts = unittest.mock.Mock()
-
-        completed = self.scene.run_frame(should_stop=lambda: self.scene.cpu.PC == 3)
-        self.assertFalse(completed)
-        self.assertEqual((self.scene.cpu.PC, self.scene.line), (3, 1))
-
-        self.assertTrue(self.scene.run_frame())
-        self.assertEqual(self.scene.cpu.PC, 4)
-        self.assertEqual(self.scene.frame_count, 1)
-        # Line 1 was started once, not again when resuming.
-        self.assertEqual(self.scene.handle_interrupts.call_count, 2)
-
-    def test_step_instruction_after_the_line_budget_moves_on(self):
-        self.scene.line_started = True
-        self.scene.cpu.cycles = 10**6
-        self.assertFalse(self.scene.step_instruction())
-        self.assertEqual(self.scene.cpu.PC, 0)
-        self.assertEqual(self.scene.line, 1)
 
     def test_get_ink_color(self):
         color = self.scene.get_ink_color()

@@ -142,3 +142,54 @@ class TestHalt(InterruptTestCase):
         self.assertFalse(self.cpu.execute_interrupt(0xCF))
         self.assertTrue(self.cpu.halted)
         self.assertEqual(self.cpu.PC, 0x0101)
+
+
+class TestIntLine(InterruptTestCase):
+    """The INT input: sampled before each instruction, held by the board."""
+
+    def test_int_waits_while_interrupts_are_disabled(self):
+        self.load(NOP, NOP)
+        self.cpu.int_line = True
+        self.cpu.execute_instruction()
+        self.assertEqual(self.cpu.PC, 0x0101)
+        self.assertTrue(self.cpu.int_line)
+
+    def test_the_acknowledge_gives_the_instruction(self):
+        self.load(NOP)
+        self.cpu.interrupts_enabled = True
+        self.cpu.int_line = True
+        self.cpu.interrupt_acknowledge = lambda: 0xD7  # RST 2
+        self.cpu.execute_instruction()
+        self.assertEqual(self.cpu.PC, 0x10)
+        self.assertEqual(self.stacked_return_address(), 0x0100)
+        self.assertFalse(self.cpu.interrupts_enabled)
+
+    def test_an_undriven_data_bus_reads_rst_7(self):
+        self.load(NOP)
+        self.cpu.interrupts_enabled = True
+        self.cpu.int_line = True
+        self.cpu.execute_instruction()
+        self.assertEqual(self.cpu.PC, 0x38)
+
+    def test_interrupts_are_taken_after_the_instruction_after_ei(self):
+        self.load(EI, NOP, NOP)
+        self.cpu.int_line = True
+        self.cpu.interrupt_acknowledge = lambda: 0xCF
+        self.cpu.execute_instruction()  # EI
+        self.cpu.execute_instruction()  # NOP: still runs
+        self.assertEqual(self.cpu.PC, 0x0102)
+        self.cpu.execute_instruction()  # the interrupt
+        self.assertEqual(self.cpu.PC, 0x08)
+        self.assertEqual(self.stacked_return_address(), 0x0102)
+
+    def test_int_wakes_a_halted_cpu(self):
+        self.load(EI, HLT)
+        self.cpu.interrupt_acknowledge = lambda: 0xCF
+        for _ in range(3):
+            self.cpu.execute_instruction()
+        self.assertTrue(self.cpu.halted)
+        self.cpu.int_line = True
+        self.cpu.execute_instruction()
+        self.assertFalse(self.cpu.halted)
+        self.assertEqual(self.cpu.PC, 0x08)
+        self.assertEqual(self.stacked_return_address(), 0x0102)

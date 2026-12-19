@@ -14,18 +14,22 @@ chains of 4-bit counters do it, clocked by the pixel clock:
   and reloads: to 32 when VBLANK ends, to 218 when it begins. So a frame
   has 224 visible lines and 38 of blank, 262.
 
-``CounterChain`` is one of those chains; ``SyncChain`` puts the two together
-and gives, for each line of a frame, the value of the vertical counter and
-of VBLANK, from which the board decodes its signals (its interrupts, for
-instance: see ``SyncChain.rising_edges``).
+``CounterChain`` is one of those chains. ``SyncChain`` runs the two on the
+board's scheduler: it does not count pixel by pixel, but schedules an event
+for each overflow of the horizontal chain, the only moments when something
+changes, and tells its listeners: ``on_hblank`` when HBLANK begins (the beam
+has drawn the visible part of a line) and ``on_line`` when the vertical
+chain counts (a line begins), so the board can decode its signals from the
+counters, as its logic does.
 """
 
-from typing import Callable, List, Tuple
+from typing import Callable, List, Optional
+
+from xpire.devices.scheduler import Scheduler
 
 COUNTER_SIZE = 0x100  # two 4-bit counters cascaded
 
-# A signal decoded from the vertical counter and VBLANK.
-LineSignal = Callable[[int, bool], bool]
+Listener = Callable[[int], None]
 
 
 class CounterChain:
@@ -41,7 +45,11 @@ class CounterChain:
                 raise ValueError(f"a reload value must fit in 8 bits: {value}")
         self.active_start = active_start
         self.blank_start = blank_start
-        self.counter = active_start
+        self.reset()
+
+    def reset(self) -> None:
+        """Start a period: blank has just ended."""
+        self.counter = self.active_start
         self.blank = False
 
     @property
@@ -59,6 +67,20 @@ class CounterChain:
         """Counts in a whole period: visible and blank."""
         return self.active_length + self.blank_length
 
+    @property
+    def counts_to_overflow(self) -> int:
+        """Counts left until the counter overflows."""
+        return COUNTER_SIZE - self.counter
+
+    def overflow(self) -> bool:
+        """
+        Count up to the overflow: toggle blank and reload. Returns True when
+        blank ends, which starts a new period.
+        """
+        self.blank = not self.blank
+        self.counter = self.blank_start if self.blank else self.active_start
+        return not self.blank
+
     def tick(self) -> bool:
         """
         Count once. Returns True when the counter overflows at the end of
@@ -67,14 +89,13 @@ class CounterChain:
         if self.counter < COUNTER_SIZE - 1:
             self.counter += 1
             return False
-        self.blank = not self.blank
-        self.counter = self.blank_start if self.blank else self.active_start
-        return not self.blank
+        return self.overflow()
 
 
 class SyncChain:
     """
-    The horizontal and vertical chains of a raster video circuit.
+    The horizontal and vertical chains of a raster video circuit, running
+    on a scheduler.
 
     Positions are counted as the screen does: pixel 0 and line 0 are the
     first visible ones, where blank ends.
@@ -83,6 +104,10 @@ class SyncChain:
     def __init__(self, horizontal: CounterChain, vertical: CounterChain) -> None:
         self.horizontal = horizontal
         self.vertical = vertical
+        self.on_hblank: List[Listener] = []
+        self.on_line: List[Listener] = []
+        self.scheduler: Optional[Scheduler] = None
+        self.pixel_period = 0
 
     @property
     def pixels_per_line(self) -> int:
@@ -102,25 +127,41 @@ class SyncChain:
         """Lines of a frame before VBLANK begins."""
         return self.vertical.active_length
 
-    def frame(self) -> List[Tuple[int, bool]]:
-        """
-        The vertical counter and VBLANK during each line of a frame, from
-        line 0. The chain is run from the start of a frame.
-        """
-        chain = CounterChain(self.vertical.active_start, self.vertical.blank_start)
-        lines = []
-        for _ in range(self.lines_per_frame):
-            lines.append((chain.counter, chain.blank))
-            chain.tick()
-        return lines
+    @property
+    def line(self) -> int:
+        """The line the beam is on, counted from the first visible one."""
+        vertical = self.vertical
+        if vertical.blank:
+            return vertical.active_length + vertical.counter - vertical.blank_start
+        return vertical.counter - vertical.active_start
 
-    def rising_edges(self, signal: LineSignal) -> List[int]:
+    def start(self, scheduler: Scheduler, pixel_period: int) -> None:
         """
-        The lines where ``signal`` goes from low to high, as a flip-flop
-        clocked by it sees them. The frame repeats, so the last line comes
-        before the first one.
+        Start counting on ``scheduler`` from the first pixel of a frame, one
+        pixel every ``pixel_period`` ticks. The listeners of ``on_line`` are
+        told at once: line 0 begins.
         """
-        values = [signal(counter, blank) for counter, blank in self.frame()]
-        return [
-            line for line, value in enumerate(values) if value and not values[line - 1]
-        ]
+        self.scheduler = scheduler
+        self.pixel_period = pixel_period
+        self.horizontal.reset()
+        self.vertical.reset()
+        scheduler.schedule_at(scheduler.now, self._line_begins)
+
+    def _line_begins(self, time: int) -> None:
+        for listener in self.on_line:
+            listener(time)
+        self._schedule_overflow(time)
+
+    def _schedule_overflow(self, time: int) -> None:
+        delay = self.horizontal.counts_to_overflow * self.pixel_period
+        self.scheduler.schedule_at(time + delay, self._horizontal_overflow)
+
+    def _horizontal_overflow(self, time: int) -> None:
+        if not self.horizontal.overflow():
+            for listener in self.on_hblank:  # HBLANK begins
+                listener(time)
+            self._schedule_overflow(time)
+            return
+        # HBLANK ends: the overflow enables the vertical chain for a count.
+        self.vertical.tick()
+        self._line_begins(time)
