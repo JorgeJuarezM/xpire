@@ -228,4 +228,19 @@ program that hangs restarts by itself.
   (`xpire/scenes/space_invaders.py`, `map_memory`): the ROM ignores A15,
   the RAM ignores A14 and A15, and the empty second ROM area reads as 0.
   Writes to the ROM and to the empty area are lost.
+- The sound is rendered on the board's timeline (`xpire/devices/speaker.py`,
+  `Speaker`), at 24 kHz, 832 master ticks per sample: before a write to port
+  3 or 5 changes an effect, the speaker renders the sound up to that tick, so
+  each effect starts at the sample of its write. At the end of each frame
+  the frame's samples go to the sound card as one continuous stream
+  (`xpire/audio.py`, `AudioStream`).
+- The effects come from the board's circuits (`xpire/devices/invaders_audio.py`,
+  `InvadersAudio`), built from blocks with the values of the schematic's
+  components (`xpire/devices/discrete.py`), as MAME's discrete sound system
+  models them: the noise generator, the missile, the explosion, the invader
+  hit, the bonus base, the fleet's four notes, the saucer hit and the
+  mixer. An effect that is off and has settled is not computed. The flying
+  saucer comes from its SN76477 chip (`xpire/devices/sn76477.py`), set up
+  by its resistors and capacitors as in MAME: its SLF sweeps its VCO about
+  seven times a second.
 - The watchdog is not emulated: writes to port 6 are ignored.

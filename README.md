@@ -224,8 +224,10 @@ and the coin.
 ### Sound
 
 Every machine emulates the Space Invaders sound board on output ports 3 and 5
-(shot, explosions, the fleet's march, the UFO...). The effects are generated
-at start-up, so no sample files are needed. Bit 5 of port 3 turns the
+(shot, explosions, the fleet's march, the UFO...). The effects come from
+its analog circuits and its SN76477 chip, emulated with the values of their
+components as MAME does, so no sample files are needed, and each one starts
+at the moment the game writes to the port. Bit 5 of port 3 turns the
 amplifier on; the game keeps it off in attract mode. The other games have
 their own sound hardware, not emulated yet: until then they play these
 effects, which may not match the game. Use `--no-sound` to mute:

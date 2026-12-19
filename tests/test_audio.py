@@ -1,5 +1,5 @@
 """
-Tests for the procedural sound effects and the sound player.
+Tests for the audio stream.
 """
 
 import array
@@ -14,112 +14,103 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 from xpire import audio  # noqa: E402
-from xpire.devices.sound import Sounds  # noqa: E402
 
 
-class TestSynthesize(unittest.TestCase):
+class TestAudioStream(unittest.TestCase):
+    RATE = 24000
 
-    def test_every_sound_is_generated_within_range(self):
-        for name in Sounds.ALL:
-            with self.subTest(sound=name):
-                samples = audio.synthesize(name, 8000)
-                self.assertGreater(len(samples), 0)
-                self.assertTrue(all(-1.5 <= s <= 1.5 for s in samples))
-                self.assertGreater(max(abs(s) for s in samples), 0.1)
-
-    def test_duration_follows_the_sample_rate(self):
-        self.assertEqual(len(audio.synthesize(Sounds.SHOT, 10000)), 2200)
-        self.assertEqual(len(audio.synthesize(Sounds.FLEET_1, 10000)), 800)
-
-    def test_noise_is_the_same_on_every_run(self):
-        self.assertEqual(
-            audio.synthesize(Sounds.UFO_HIT, 8000),
-            audio.synthesize(Sounds.UFO_HIT, 8000),
-        )
-
-    def test_ufo_loop_ends_near_where_it_starts(self):
-        samples = audio.synthesize(Sounds.UFO, 22050)
-        self.assertAlmostEqual(samples[0], 0.0, places=6)
-        self.assertLess(abs(samples[-1] - samples[0]), 0.1)
-
-    def test_unknown_sound(self):
-        with self.assertRaises(ValueError):
-            audio.synthesize("nope", 8000)
-
-    def test_to_pcm16_clips_scales_and_repeats_channels(self):
-        pcm = array.array("h", audio.to_pcm16([2.0, -2.0, 0.5], channels=2, volume=1))
-        self.assertEqual(list(pcm), [32767, 32767, -32767, -32767, 16383, 16383])
-
-
-class TestSoundPlayer(unittest.TestCase):
-
-    def make_player(self, init=(22050, -16, 1)):
+    def make_stream(self, names=("Speakers",)):
+        sdl_audio = unittest.mock.Mock(AUDIO_S16=0x8010)
+        sdl_audio.get_audio_device_names.return_value = list(names)
+        package = unittest.mock.Mock(audio=sdl_audio)
+        modules = {"pygame._sdl2": package, "pygame._sdl2.audio": sdl_audio}
         with contextlib.ExitStack() as stack:
-            patch = stack.enter_context
-            patch(
-                unittest.mock.patch.object(
-                    pygame.mixer, "get_init", side_effect=[None, init]
-                )
-            )
-            mixer_init = patch(unittest.mock.patch.object(pygame.mixer, "init"))
-            sound = patch(unittest.mock.patch.object(pygame.mixer, "Sound"))
-            sound.side_effect = lambda **kwargs: unittest.mock.Mock()
-            player = audio.SoundPlayer()
-        return player, mixer_init, sound
+            stack.enter_context(unittest.mock.patch.dict("sys.modules", modules))
+            stack.enter_context(unittest.mock.patch.object(pygame, "init"))
+            stack.enter_context(unittest.mock.patch("sys.stderr"))
+            stream = audio.AudioStream(self.RATE)
+        self.sdl_audio = sdl_audio
+        return stream
 
-    def test_initializes_the_mixer_and_builds_every_sound(self):
-        player, mixer_init, sound = self.make_player()
+    def write(self, stream, seconds, start=0):
+        samples = array.array("h", range(start, start + int(self.RATE * seconds)))
+        stream.write(samples.tobytes())
 
-        self.assertTrue(player.enabled)
-        mixer_init.assert_called_once_with(
-            frequency=audio.SAMPLE_RATE, size=-16, channels=1
-        )
-        self.assertEqual(set(player.sounds), set(Sounds.ALL))
-        self.assertEqual(sound.call_count, len(Sounds.ALL))
+    def fill(self, stream, samples):
+        buffer = bytearray(2 * samples)
+        stream._fill(stream.device, buffer)
+        return list(array.array("h", bytes(buffer)))
 
-    def test_stereo_mixer_gets_stereo_samples(self):
-        mono, _, mono_sound = self.make_player((22050, -16, 1))
-        stereo, _, stereo_sound = self.make_player((22050, -16, 2))
+    def test_opens_the_sound_card_at_the_speakers_rate(self):
+        stream = self.make_stream()
+        self.assertTrue(stream.enabled)
+        kwargs = self.sdl_audio.AudioDevice.call_args.kwargs
+        self.assertEqual(kwargs["devicename"], "Speakers")
+        self.assertEqual(kwargs["frequency"], self.RATE)
+        self.assertEqual(kwargs["audioformat"], self.sdl_audio.AUDIO_S16)
+        self.assertEqual(kwargs["numchannels"], 1)
+        self.assertEqual(kwargs["allowed_changes"], 0)  # SDL converts
+        self.assertEqual(kwargs["callback"], stream._fill)
 
-        mono_bytes = mono_sound.call_args_list[0].kwargs["buffer"]
-        stereo_bytes = stereo_sound.call_args_list[0].kwargs["buffer"]
-        self.assertEqual(len(stereo_bytes), 2 * len(mono_bytes))
+    def test_starts_playing_once_a_prebuffer_waits(self):
+        stream = self.make_stream()
+        self.write(stream, 0.02)
+        stream.device.pause.assert_not_called()
+        self.write(stream, 0.02)
+        stream.device.pause.assert_called_once_with(0)
+        self.write(stream, 0.02)
+        stream.device.pause.assert_called_once_with(0)  # only once
 
-    def test_no_audio_device_disables_the_player(self):
+    def test_the_sound_card_takes_the_samples_in_order(self):
+        stream = self.make_stream()
+        self.write(stream, 0.001)  # 24 samples: 0..23
+        self.assertEqual(self.fill(stream, 10), list(range(10)))
+        self.assertEqual(self.fill(stream, 10), list(range(10, 20)))
+        self.assertEqual(stream.underruns, 0)
+
+    def test_silence_when_the_samples_run_out(self):
+        stream = self.make_stream()
+        self.write(stream, 0.0002)  # 4 samples
+        self.assertEqual(self.fill(stream, 6), [0, 1, 2, 3, 0, 0])
+        self.assertEqual(stream.underruns, 1)
+
+    def test_skips_ahead_when_it_falls_too_far_behind(self):
+        stream = self.make_stream()
+        self.write(stream, 0.2)  # more than MAX_LATENCY
+        waiting = len(stream.pending) // 2
+        self.assertEqual(waiting, int(stream.PREBUFFER * self.RATE))
+        last = int(self.RATE * 0.2) - 1
+        self.assertEqual(self.fill(stream, waiting)[-1], last)  # the newest kept
+
+    def test_without_a_sound_card_it_is_disabled(self):
+        stream = self.make_stream(names=())
+        self.assertFalse(stream.enabled)
+        stream.write(b"\x00\x00")  # ignored
+
+    def test_without_sdl_audio_it_is_disabled(self):
         with contextlib.ExitStack() as stack:
-            patch = stack.enter_context
-            patch(
-                unittest.mock.patch.object(pygame.mixer, "get_init", return_value=None)
+            stack.enter_context(
+                unittest.mock.patch.dict("sys.modules", {"pygame._sdl2": None})
             )
-            patch(
-                unittest.mock.patch.object(
-                    pygame.mixer, "init", side_effect=pygame.error("no device")
-                )
-            )
-            patch(unittest.mock.patch("sys.stderr"))
-            player = audio.SoundPlayer()
+            stack.enter_context(unittest.mock.patch("sys.stderr"))
+            self.assertFalse(audio.AudioStream(self.RATE).enabled)
 
-        self.assertFalse(player.enabled)
-        player.play(Sounds.SHOT)
-        player.set_looping(Sounds.UFO, True)
 
-    def test_unsupported_sample_size_disables_the_player(self):
-        with unittest.mock.patch("sys.stderr"):
-            player, _, sound = self.make_player((22050, 32, 2))
+class TestAttachSound(unittest.TestCase):
+    def setUp(self):
+        from xpire.scenes.space_invaders import SpaceInvadersScene
 
-        self.assertFalse(player.enabled)
-        sound.assert_not_called()
+        self.scene = SpaceInvadersScene()
 
-    def test_play_and_loop(self):
-        player, _, _ = self.make_player()
-        ufo = player.sounds[Sounds.UFO]
-        channel = ufo.play.return_value
+    def test_the_speaker_plays_through_the_stream(self):
+        with unittest.mock.patch.object(audio, "AudioStream") as stream:
+            stream.return_value.enabled = True
+            self.assertTrue(audio.attach_sound(self.scene))
+        stream.assert_called_once_with(self.scene.speaker.rate)
+        self.assertIs(self.scene.speaker.output, stream.return_value)
 
-        player.play(Sounds.SHOT)
-        player.sounds[Sounds.SHOT].play.assert_called_once_with()
-
-        player.set_looping(Sounds.UFO, True)
-        ufo.play.assert_called_once_with(loops=-1)
-        player.set_looping(Sounds.UFO, False)
-        channel.stop.assert_called_once()
-        self.assertNotIn(Sounds.UFO, player.loops)
+    def test_without_a_sound_card_it_stays_silent(self):
+        with unittest.mock.patch.object(audio, "AudioStream") as stream:
+            stream.return_value.enabled = False
+            self.assertFalse(audio.attach_sound(self.scene))
+        self.assertIsNone(self.scene.speaker.output)
