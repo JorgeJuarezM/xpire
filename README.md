@@ -135,6 +135,8 @@ The screenshots are rendered by `make screenshots` from the ROMs in `ROMS/`.
 Space Invaders board (CPU, timing, interrupts, shift register, video) and,
 for each game, its memory map, ROM chips, input and output ports, DIP
 switches, color hardware, sound and what xpire emulates of it.
+[docs/TECH_DEBT.md](docs/TECH_DEBT.md) lists the known differences from the
+hardware that are still to fix, and how to fix and check each one.
 
 ### More games
 
