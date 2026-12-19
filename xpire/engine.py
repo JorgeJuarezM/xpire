@@ -1,6 +1,6 @@
 import sys
 import time
-from typing import Callable
+from typing import Callable, Tuple
 
 import pygame
 from pygame.surface import Surface
@@ -10,6 +10,7 @@ from xpire.constants import Colors
 from xpire.debugger.session import is_debuggable, open_debugger
 
 BG_COLOR = (0x20, 0x22, 0x2E)
+FULLSCREEN_COLOR = (0, 0, 0)
 
 
 class GameScene:
@@ -60,23 +61,64 @@ class FramePacer:
         self.deadline += self.period
 
 
+DEFAULT_FRAME = (224, 256)  # the rotated screen of the Space Invaders board
+
+
+def fit(frame: Tuple[int, int], area: Tuple[int, int]) -> pygame.Rect:
+    """The largest rect with the frame's aspect ratio, centered in the area."""
+    frame_width, frame_height = frame
+    area_width, area_height = area
+    scale = min(area_width / frame_width, area_height / frame_height)
+    width, height = int(frame_width * scale), int(frame_height * scale)
+    return pygame.Rect(
+        (area_width - width) // 2, (area_height - height) // 2, width, height
+    )
+
+
 class GameManager:
 
-    def __init__(self, scene: GameScene, debug: bool = False, title: str = "xpire"):
+    def __init__(
+        self,
+        scene: GameScene,
+        debug: bool = False,
+        title: str = "xpire",
+        fullscreen: bool = False,
+    ):
         pygame.init()
         pygame.font.init()
-
-        self.screen_size = (800, 600)
 
         self.scene = scene
         self.clock = pygame.time.Clock()  # measures the fps (debug info)
         self.pacer = FramePacer(getattr(scene, "FRAME_RATE", GameScene.FRAME_RATE))
-        self.screen = pygame.display.set_mode(self.screen_size)
+        self.window_size = self.first_window_size()
+        self.fullscreen = fullscreen
+        self.screen = self.set_mode()
         pygame.display.set_caption(title)
         self.debug_font = None  # created on first use, then reused
         self.debug_session = None
         if debug:
             self.open_debugger()
+
+    def first_window_size(self) -> Tuple[int, int]:
+        """The real size of the game: one window pixel per pixel of the board."""
+        get_frame = getattr(self.scene, "get_frame", None)
+        return get_frame().get_size() if get_frame else DEFAULT_FRAME
+
+    def set_mode(self) -> Surface:
+        """Open the window, or the full screen, as self.fullscreen says."""
+        if self.fullscreen:
+            screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+        else:
+            screen = pygame.display.set_mode(self.window_size, pygame.RESIZABLE)
+        pygame.mouse.set_visible(not self.fullscreen)
+        return screen
+
+    def toggle_fullscreen(self) -> None:
+        if not self.fullscreen:
+            # Back from the full screen, the window keeps the size it had.
+            self.window_size = self.screen.get_size()
+        self.fullscreen = not self.fullscreen
+        self.screen = self.set_mode()
 
     def open_debugger(self) -> None:
         """Open the debugger window (paused) unless it is already open."""
@@ -105,8 +147,10 @@ class GameManager:
                 pygame.quit()
                 sys.exit(0)
             if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_f:
-                    pygame.display.toggle_fullscreen()
+                if event.key in (pygame.K_f, pygame.K_F11):
+                    self.toggle_fullscreen()
+                elif event.key == pygame.K_ESCAPE and self.fullscreen:
+                    self.toggle_fullscreen()
                 elif event.key == pygame.K_d:
                     self.open_debugger()
 
@@ -126,23 +170,23 @@ class GameManager:
         )
         self.screen.blit(time_surface, (30, 50 + offset))
 
+    def draw(self, frame: Surface) -> None:
+        """Draw the frame as large as the window or screen allows."""
+        self.screen = pygame.display.get_surface() or self.screen
+        # Black bars around the game in full screen, as on a cabinet.
+        self.screen.fill(FULLSCREEN_COLOR if self.fullscreen else BG_COLOR)
+        rect = fit(frame.get_size(), self.screen.get_size())
+        self.screen.blit(pygame.transform.scale(frame, rect.size), rect)
+
     def start(self):
         running = True
         while running:
             self.pacer.wait()
             self.clock.tick()
-            self.screen.fill(BG_COLOR)
             frame: Surface = self.next_frame()
 
             self.handle_events()
-            surface = pygame.transform.scale(
-                frame,
-                (frame.get_width() * 2, frame.get_height() * 2),
-            )
-
-            x_position = self.screen.get_width() // 2 - surface.get_width() // 2
-            y_position = self.screen.get_height() // 2 - surface.get_height() // 2
-            self.screen.blit(surface, (x_position, y_position))
+            self.draw(frame)
 
             # self.print_debug_info()
             pygame.display.update()

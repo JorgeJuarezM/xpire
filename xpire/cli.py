@@ -135,12 +135,23 @@ def machines() -> None:
     help="Play the machine's sound effects.",
 )
 @click.option(
+    "--fullscreen",
+    is_flag=True,
+    help="Start in full screen (F or F11 toggles it, Esc leaves it).",
+)
+@click.option(
     "--debug",
     is_flag=True,
     help="Open the debugger, paused at the first instruction. "
     "Press D while the game runs to open it later.",
 )
-def run(program_file: str, machine: str, sound: bool, debug: bool) -> None:
+def run(
+    program_file: str,
+    machine: str,
+    sound: bool,
+    debug: bool,
+    fullscreen: bool = False,
+) -> None:
     """Run an Intel 8080 program from a file."""
     try:
         scene = MACHINES[machine.upper()].scene()
@@ -149,7 +160,7 @@ def run(program_file: str, machine: str, sound: bool, debug: bool) -> None:
             scene.sound_board.player = SoundPlayer()
         name = os.path.basename(os.path.normpath(program_file))
         title = f"xpire · {machine.upper()} · {name}"
-        GameManager(scene, debug=debug, title=title).start()
+        GameManager(scene, debug=debug, title=title, fullscreen=fullscreen).start()
     except XpireError as error:
         # Expected emulator errors (invalid ROM, unknown opcode, ...) are
         # shown as a message. Anything else is a bug and keeps its traceback.

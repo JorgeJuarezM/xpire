@@ -53,6 +53,7 @@ class Frontend:
         self.preview_image = None
         self.sound = tk.BooleanVar(value=True)
         self.debug = tk.BooleanVar(value=False)
+        self.fullscreen = tk.BooleanVar(value=False)
 
         root.title("xpire")
         root.configure(background=BACKGROUND)
@@ -155,7 +156,8 @@ class Frontend:
             controls, text="Reload", font=FONT, width=10, command=self.reload
         ).pack(side="left", padx=8)
         self._check(controls, "Sound", self.sound).pack(side="left", padx=8)
-        self._check(controls, "Debugger", self.debug).pack(side="left")
+        self._check(controls, "Full screen", self.fullscreen).pack(side="left")
+        self._check(controls, "Debugger", self.debug).pack(side="left", padx=8)
 
         right = tk.Frame(body, bg=BACKGROUND, width=300)
         right.pack(side="left", fill="y", padx=(16, 0))
@@ -229,7 +231,12 @@ class Frontend:
             return
         self.errors = tempfile.TemporaryFile()
         self.process = subprocess.Popen(
-            run_command(found, sound=self.sound.get(), debug=self.debug.get()),
+            run_command(
+                found,
+                sound=self.sound.get(),
+                debug=self.debug.get(),
+                fullscreen=self.fullscreen.get(),
+            ),
             stdout=subprocess.DEVNULL,
             stderr=self.errors,
         )

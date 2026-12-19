@@ -81,5 +81,7 @@ class TestGames(unittest.TestCase):
         self.assertEqual(
             command[3:], ["run", "--machine", "OZMAWARS", "--sound", "ROMS/ozmawars"]
         )
-        quiet = run_command(found, sound=False, debug=True)
-        self.assertEqual(quiet[-3:], ["--no-sound", "--debug", "ROMS/ozmawars"])
+        quiet = run_command(found, sound=False, debug=True, fullscreen=True)
+        self.assertEqual(
+            quiet[-4:], ["--no-sound", "--debug", "--fullscreen", "ROMS/ozmawars"]
+        )
