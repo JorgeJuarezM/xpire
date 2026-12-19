@@ -20,15 +20,18 @@ blue, or green where bits 2 and 3 are set and bit 4 of port 5 selects it
 
 Inputs are active high: port 1 has the player's joystick (up, left, down,
 right), fire, start 2, start 1 and the coin; port 0 the second player and
-port 2 the DIP switches (all off: 3 lives, easy). The sound (discrete and
-an SN76477) is not emulated yet.
+port 2 the DIP switches (all off: 3 lives, easy).
+
+The sound board (discrete circuits and an SN76477) is on ports 3 and 5:
+see xpire.devices.chaser_audio.
 """
 
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import pygame
 
 from xpire.devices.bus import Bus
+from xpire.devices.chaser_audio import SpaceChaserAudio
 from xpire.devices.device import Device
 from xpire.devices.memory import MemoryDevice
 from xpire.devices.sound import SOUND_PORT_1, SOUND_PORT_2
@@ -97,11 +100,22 @@ class ColorRAM(MemoryDevice):
         self.cells[color_cell(address)] = value & 0xFF
 
 
-class Latch(Device):
-    """An output port that keeps the last value written."""
+class SoundLatch(Device):
+    """
+    An output port of the sound board: it keeps the last value written and
+    passes it to the circuits, once the speaker has rendered up to the
+    write.
+    """
+
+    def __init__(self, speaker, circuits: Callable[[int], None]) -> None:
+        super().__init__()
+        self.speaker = speaker
+        self.circuits = circuits
 
     def write(self, value: int, port: Optional[int] = None):
+        self.speaker.update()  # the sound so far, before it changes
         self._value = value
+        self.circuits(value)
 
 
 class SpaceChaserScene(ColorBoardScene):
@@ -137,10 +151,13 @@ class SpaceChaserScene(ColorBoardScene):
         bus = self.cpu.bus
         self.controls = Device()
         bus.add_device(Bus.Address.P1_CONTROLLER, self.controls)
-        # Its sound is not the one of Space Invaders: ports 3 and 5 are
-        # latches; port 5 also controls the background.
-        self.port_3 = Latch()
-        self.port_5 = Latch()
+        # Its sound board is not the one of Space Invaders: ports 3 and 5
+        # are latches read by its circuits; port 5 also controls the
+        # background.
+        self.audio = SpaceChaserAudio(self.speaker.rate)
+        self.speaker.sources = [self.audio]
+        self.port_3 = SoundLatch(self.speaker, self.audio.write_port_1)
+        self.port_5 = SoundLatch(self.speaker, self.audio.write_port_2)
         bus.add_device(0x13, self.port_3)
         bus.add_device(0x15, self.port_5)
         bus.write_mapping[SOUND_PORT_1] = 0x13

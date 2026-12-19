@@ -58,7 +58,7 @@ centre, as a fraction of full scale.
 """
 
 import math
-from typing import List
+from typing import List, Optional
 
 ONE_SHOT_CAP_VOLTAGE_MIN = 0.0
 ONE_SHOT_CAP_VOLTAGE_MAX = 2.5
@@ -223,9 +223,9 @@ class SN76477:
         else:
             decay = 0.0
         self.decay_discharging_step = step * decay
-        self.center_to_peak = 0.0
-        if amplitude_res > 0:
-            self.center_to_peak = 3.818 * (feedback_res / amplitude_res) + 0.03
+        self.feedback_res = feedback_res
+        self.set_amplitude_res(amplitude_res)
+        self.one_shot_external = False
 
         self.one_shot_cap_voltage = ONE_SHOT_CAP_VOLTAGE_MIN
         self.one_shot_running = 0
@@ -249,6 +249,26 @@ class SN76477:
                 self.attack_decay_cap_voltage = AD_CAP_VOLTAGE_MIN
                 self.one_shot_running = 1  # whatever the envelope mode
 
+    def set_amplitude_res(self, r: float) -> None:
+        """The amplitude resistor, which with the feedback one sets the level."""
+        self.amplitude_res = r
+        self.center_to_peak = 0.0
+        if r > 0:
+            self.center_to_peak = 3.818 * (self.feedback_res / r) + 0.03
+
+    def set_mixer_b(self, state: int) -> None:
+        """Pin B of the mixer."""
+        self.mixer_mode = (self.mixer_mode & ~0x02) | (state << 1)
+
+    def set_one_shot_cap_voltage(self, voltage: Optional[float]) -> None:
+        """
+        Hold the one-shot's capacitor at a voltage from outside, or let the
+        chip charge it again (None).
+        """
+        self.one_shot_external = voltage is not None
+        if voltage is not None:
+            self.one_shot_cap_voltage = voltage
+
     def _next_noise_bit(self) -> int:
         rng = self.rng
         out = ((rng >> 28) & 1) ^ (rng & 1)
@@ -260,7 +280,9 @@ class SN76477:
     def _step(self) -> float:
         """One sample of the chip: the voltage at its output."""
         # The one-shot.
-        if self.one_shot_running:
+        if self.one_shot_external:
+            pass  # held from outside
+        elif self.one_shot_running:
             self.one_shot_cap_voltage = min(
                 self.one_shot_cap_voltage + self.one_shot_charging_step,
                 ONE_SHOT_CAP_VOLTAGE_MAX,
