@@ -29,8 +29,8 @@ class TestCli(unittest.TestCase):
         with open(self.rom, "wb") as f:
             f.write(bytes([0x00, 0x76]))  # NOP ; HLT
         # Never open the real audio device in tests.
-        patcher = unittest.mock.patch("xpire.cli.SoundPlayer")
-        self.sound_player = patcher.start()
+        patcher = unittest.mock.patch("xpire.cli.attach_sound")
+        self.attach_sound = patcher.start()
         self.addCleanup(patcher.stop)
 
     def tearDown(self):
@@ -79,8 +79,7 @@ class TestCli(unittest.TestCase):
 
         self.assertEqual(result.exit_code, 0, result.output)
         scene = game_manager.call_args.args[0]
-        self.sound_player.assert_called_once_with()
-        self.assertIs(scene.sound_board.player, self.sound_player.return_value)
+        self.attach_sound.assert_called_once_with(scene)
 
     @unittest.mock.patch("xpire.cli.GameManager")
     def test_run_no_sound(self, game_manager):
@@ -88,8 +87,9 @@ class TestCli(unittest.TestCase):
 
         self.assertEqual(result.exit_code, 0, result.output)
         scene = game_manager.call_args.args[0]
-        self.sound_player.assert_not_called()
+        self.attach_sound.assert_not_called()
         self.assertIsNone(scene.sound_board.player)
+        self.assertIsNone(scene.speaker.output)
 
     @unittest.mock.patch("xpire.cli.GameManager")
     def test_run_titles_the_window(self, game_manager):

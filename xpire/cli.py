@@ -14,7 +14,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 import click  # noqa: E402
 
-from xpire.audio import SoundPlayer  # noqa: E402
+from xpire.audio import attach_sound  # noqa: E402
 from xpire.engine import GameManager, GameScene  # noqa: E402
 from xpire.exceptions import XpireError  # noqa: E402
 from xpire.scenes.lunar_rescue import LunarRescueScene  # noqa: E402
@@ -182,7 +182,7 @@ def run(
         scene = MACHINES[machine.upper()].scene()
         scene.load_rom(program_file)
         if sound:
-            scene.sound_board.player = SoundPlayer()
+            attach_sound(scene)
         name = os.path.basename(os.path.normpath(program_file))
         title = f"xpire · {machine.upper()} · {name}"
         GameManager(

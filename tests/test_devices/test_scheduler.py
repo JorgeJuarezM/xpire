@@ -165,3 +165,38 @@ class TestRunCPU(unittest.TestCase):
         self.cpu = FakeCPU(self.scheduler, cycles=(4, 7, 10))
         self.scheduler.run_cpu(self.cpu, 10, until=300)
         self.assertEqual(self.scheduler.now, self.cpu.cycles * 10)
+
+
+class TestTimeWhileTheCPURuns(unittest.TestCase):
+    """scheduler.time: the tick the board is at, between two events."""
+
+    def setUp(self) -> None:
+        self.scheduler = Scheduler(Oscillator(19_968_000))
+        self.cpu = FakeCPU(self.scheduler)
+        self.seen = []
+        execute = self.cpu.execute_instruction
+
+        def execute_and_look() -> None:
+            self.seen.append((self.scheduler.now, self.scheduler.time))
+            execute()
+
+        self.cpu.execute_instruction = execute_and_look
+
+    def test_time_counts_the_cycles_run_since_the_last_event(self) -> None:
+        self.scheduler.run_cpu(self.cpu, 10, until=200)
+        # 4-cycle instructions, 40 ticks each; now stays at 0 meanwhile.
+        self.assertEqual(self.seen[:3], [(0, 0), (0, 40), (0, 80)])
+        self.assertEqual(self.scheduler.time, self.scheduler.now)
+
+    def test_time_restarts_at_each_event(self) -> None:
+        self.scheduler.schedule_at(100, lambda time: None)
+        self.scheduler.run_cpu(self.cpu, 10, until=200)
+        self.assertIn((120, 160), self.seen)  # 40 ticks after the event's stop
+
+    def test_outside_run_cpu_time_is_now(self) -> None:
+        self.scheduler.advance(500)
+        self.assertEqual(self.scheduler.time, 500)
+
+    def test_a_pause_leaves_time_at_now(self) -> None:
+        self.scheduler.run_cpu(self.cpu, 10, until=200, should_stop=lambda: True)
+        self.assertEqual(self.scheduler.time, self.scheduler.now)

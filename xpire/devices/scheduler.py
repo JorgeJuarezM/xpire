@@ -46,6 +46,8 @@ class Scheduler:
         self.now = 0
         self._queue: List[Tuple[int, int, Event]] = []
         self._order = itertools.count()  # same time: in the order scheduled
+        # (cpu, cycles at start, period) while run_cpu runs the CPU (see time).
+        self._running = None
 
     def period(self, clock: Clock) -> int:
         """Ticks of the master clock in one tick of ``clock``."""
@@ -118,15 +120,31 @@ class Scheduler:
             # The CPU runs whole cycles: enough of them to reach the target.
             start = cpu.cycles
             goal = start + -(-(target - self.now) // period)
-            if should_stop is None:
-                while cpu.cycles < goal:
-                    execute()
-            else:
-                while cpu.cycles < goal:
-                    if should_stop():
-                        self.now += (cpu.cycles - start) * period
-                        return False
-                    execute()
+            self._running = (cpu, start, period)
+            try:
+                if should_stop is None:
+                    while cpu.cycles < goal:
+                        execute()
+                else:
+                    while cpu.cycles < goal:
+                        if should_stop():
+                            self.now += (cpu.cycles - start) * period
+                            return False
+                        execute()
+            finally:
+                self._running = None
             self.now += (cpu.cycles - start) * period
             self._fire_due()
         return True
+
+    @property
+    def time(self) -> int:
+        """
+        The tick the board is at now. While run_cpu runs the CPU between two
+        events, ``now`` stays at the last one: this adds the cycles the CPU
+        has run since, so that a device the CPU writes to knows when.
+        """
+        if self._running is None:
+            return self.now
+        cpu, start, period = self._running
+        return self.now + (cpu.cycles - start) * period

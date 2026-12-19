@@ -1,23 +1,26 @@
 """
-Procedural sound effects for Space Invaders.
+Sound for the boards: effects that imitate their circuits, and the stream
+that plays the board's speaker through pygame.mixer.
 
 The waveforms imitate the arcade's analog sound circuits (ported from the
 author's `emu` project). They are generated at start-up with the standard
-library, so no sample files or extra dependencies are needed.
+library, so no sample files or extra dependencies are needed. They stand in
+for the circuits themselves until those are emulated: ``EffectVoices``
+plays them as a source of the board's speaker (xpire.devices.speaker), so
+they sound at the tick the program starts them.
 """
 
-import array
 import math
 import random
 import sys
-from typing import Callable, Dict, List, Optional
+import threading
+from typing import Callable, Dict, List
 
 import pygame
 
 from xpire.devices.sound import Sounds
+from xpire.devices.speaker import SAMPLE_RATE
 
-SAMPLE_RATE = 22050
-VOLUME = 0.5
 NOISE_SEED = 1978  # the noise is the same on every run
 
 Wave = Callable[[float, float], float]  # (time, phase) -> sample
@@ -96,53 +99,141 @@ def synthesize(name: str, rate: int) -> List[float]:
     raise ValueError(f"Unknown sound: {name}")
 
 
-def to_pcm16(samples: List[float], channels: int, volume: float = VOLUME) -> bytes:
-    """Convert samples to signed 16-bit PCM, repeated for each channel."""
-    pcm = array.array("h")
-    for sample in samples:
-        value = int(max(-1.0, min(1.0, sample * volume)) * 32767)
-        pcm.extend([value] * channels)
-    if sys.byteorder == "big":  # pragma: no cover
-        pcm.byteswap()
-    return pcm.tobytes()
-
-
-class SoundPlayer:
+class EffectVoices:
     """
-    Plays the effects requested by the sound board through pygame.mixer.
-
-    If there is no audio device the player stays disabled and silent.
+    The sound board's player (see xpire.devices.sound.Player) and a source
+    of its speaker: it mixes the effects that are sounding, from the
+    position each one has reached.
     """
 
-    def __init__(self):
-        self.enabled = False
-        self.sounds: Dict[str, pygame.mixer.Sound] = {}
-        self.loops: Dict[str, pygame.mixer.Channel] = {}
-        try:
-            if pygame.mixer.get_init() is None:
-                pygame.mixer.init(frequency=SAMPLE_RATE, size=-16, channels=1)
-            rate, size, channels = pygame.mixer.get_init()
-        except pygame.error as error:
-            print(f"Sound disabled: {error}", file=sys.stderr)
-            return
-        if size != -16:
-            print(f"Sound disabled: unsupported sample size {size}", file=sys.stderr)
-            return
-
-        for name in Sounds.ALL:
-            pcm = to_pcm16(synthesize(name, rate), channels)
-            self.sounds[name] = pygame.mixer.Sound(buffer=pcm)
-        self.enabled = True
+    def __init__(self, rate: int = SAMPLE_RATE) -> None:
+        self.sounds: Dict[str, List[float]] = {
+            name: synthesize(name, rate) for name in Sounds.ALL
+        }
+        # Each voice: [samples, position, looping].
+        self.voices: List[list] = []
 
     def play(self, name: str) -> None:
-        if self.enabled:
-            self.sounds[name].play()
+        self.voices.append([self.sounds[name], 0, False])
 
     def set_looping(self, name: str, active: bool) -> None:
+        samples = self.sounds[name]
+        self.voices = [voice for voice in self.voices if voice[0] is not samples]
+        if active:
+            self.voices.append([samples, 0, True])
+
+    def render(self, count: int) -> List[float]:
+        if not self.voices:
+            return []
+        mix = [0.0] * count
+        for voice in self.voices:
+            samples, position, looping = voice
+            done = 0
+            while done < count:
+                part = samples[position : position + count - done]
+                for i, sample in enumerate(part, done):
+                    mix[i] += sample
+                done += len(part)
+                position += len(part)
+                if position < len(samples):
+                    continue
+                if not looping:
+                    break
+                position = 0
+            voice[1] = position
+        self.voices = [
+            voice for voice in self.voices if voice[2] or voice[1] < len(voice[0])
+        ]
+        return mix
+
+
+class AudioStream:
+    """
+    Plays the speaker's samples on the computer's sound card as one
+    continuous stream (see xpire.devices.speaker.Output).
+
+    The sound card asks for samples when it needs them (an SDL audio
+    callback, on its own thread), so the stream has no gaps between frames.
+    Each frame's samples wait in a buffer until it does. Playback starts
+    once PREBUFFER seconds are waiting, so a late frame does not leave the
+    sound card without samples; if more than MAX_LATENCY seconds pile up,
+    the oldest are dropped, so the sound keeps up with the picture.
+
+    If there is no sound card the stream stays disabled and silent.
+    """
+
+    PREBUFFER = 0.04
+    MAX_LATENCY = 0.15
+    CHUNK = 512  # samples the sound card asks for at a time
+
+    def __init__(self, rate: int) -> None:
+        self.enabled = False
+        self.rate = rate
+        self.bytes_per_second = 2 * rate
+        self.pending = bytearray()
+        self.lock = threading.Lock()
+        self.started = False
+        self.underruns = 0
+        try:
+            from pygame._sdl2 import audio as sdl_audio
+
+            pygame.init()
+            names = sdl_audio.get_audio_device_names(False)
+            if not names:
+                raise pygame.error("no sound card")
+            # SDL converts to what the sound card takes; the samples stay
+            # at the speaker's rate, 16-bit mono.
+            self.device = sdl_audio.AudioDevice(
+                devicename=names[0],
+                iscapture=False,
+                frequency=rate,
+                audioformat=sdl_audio.AUDIO_S16,
+                numchannels=1,
+                chunksize=self.CHUNK,
+                allowed_changes=0,
+                callback=self._fill,
+            )
+        except (ImportError, pygame.error) as error:
+            print(f"Sound disabled: {error}", file=sys.stderr)
+            return
+        self.enabled = True
+
+    def write(self, pcm: bytes) -> None:
         if not self.enabled:
             return
-        channel: Optional[pygame.mixer.Channel] = self.loops.pop(name, None)
-        if channel is not None:
-            channel.stop()
-        if active:
-            self.loops[name] = self.sounds[name].play(loops=-1)
+        with self.lock:
+            self.pending += pcm
+            if len(self.pending) > self.MAX_LATENCY * self.bytes_per_second:
+                keep = int(self.PREBUFFER * self.bytes_per_second) & ~1
+                del self.pending[:-keep]  # too far behind: skip ahead
+            ready = len(self.pending) >= self.PREBUFFER * self.bytes_per_second
+        if ready and not self.started:
+            self.started = True
+            self.device.pause(0)
+
+    def _fill(self, device, stream) -> None:
+        """The sound card's callback: fill ``stream`` with the next samples."""
+        size = len(stream)
+        with self.lock:
+            data = bytes(self.pending[:size])
+            del self.pending[:size]
+        if len(data) < size:
+            self.underruns += 1
+            data += bytes(size - len(data))  # silence until more arrive
+        stream[:] = data
+
+
+def attach_sound(scene) -> bool:
+    """
+    Make the scene's board sound: its effects on its speaker, and the
+    speaker on the computer's sound card. Returns False if there is none.
+    """
+    speaker = scene.speaker
+    stream = AudioStream(speaker.rate)
+    if not stream.enabled:
+        return False
+    voices = EffectVoices(speaker.rate)
+    scene.sound_board.player = voices
+    speaker.sources.append(voices)
+    speaker.output = stream
+    return True
