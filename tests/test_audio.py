@@ -1,5 +1,5 @@
 """
-Tests for the procedural sound effects, their voices and the audio stream.
+Tests for the audio stream.
 """
 
 import array
@@ -14,65 +14,6 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 from xpire import audio  # noqa: E402
-from xpire.devices.sound import Sounds  # noqa: E402
-
-
-class TestSynthesize(unittest.TestCase):
-
-    def test_the_saucer_is_generated_within_range(self):
-        samples = audio.synthesize(Sounds.UFO, 8000)
-        self.assertEqual(len(samples), 4000)  # half a second
-        self.assertTrue(all(-1 <= s <= 1 for s in samples))
-        self.assertGreater(max(samples), 0.1)
-
-    def test_ufo_loop_ends_near_where_it_starts(self):
-        samples = audio.synthesize(Sounds.UFO, 22050)
-        self.assertAlmostEqual(samples[0], 0.0, places=6)
-        self.assertLess(abs(samples[-1] - samples[0]), 0.1)
-
-    def test_the_circuits_make_the_other_effects(self):
-        for name in (Sounds.SHOT, Sounds.FLEET_1, "nope"):
-            with self.assertRaises(ValueError):
-                audio.synthesize(name, 8000)
-
-
-class TestEffectVoices(unittest.TestCase):
-    def setUp(self):
-        self.voices = audio.EffectVoices(rate=8000)
-        self.ufo = self.voices.sounds[Sounds.UFO]
-
-    def test_only_the_saucer_is_imitated(self):
-        self.assertEqual(set(self.voices.sounds), {Sounds.UFO})
-        self.voices.play(Sounds.SHOT)  # its circuit makes it
-        self.voices.set_looping(Sounds.FLEET_1, True)
-        self.assertEqual(self.voices.render(100), [])
-
-    def test_at_half_volume(self):
-        full = audio.synthesize(Sounds.UFO, 8000)
-        self.assertEqual(self.ufo, [v * 0.5 for v in full])
-
-    def test_silent_when_nothing_sounds(self):
-        self.assertEqual(self.voices.render(100), [])
-
-    def test_a_one_shot_plays_once_from_its_start(self):
-        self.voices.play(Sounds.UFO)
-        self.assertEqual(self.voices.render(10), self.ufo[:10])
-        rest = self.voices.render(len(self.ufo))
-        self.assertEqual(rest[: len(self.ufo) - 10], self.ufo[10:])
-        self.assertEqual(rest[len(self.ufo) - 10 :], [0.0] * 10)
-        self.assertEqual(self.voices.render(10), [])  # finished
-
-    def test_voices_are_mixed(self):
-        self.voices.play(Sounds.UFO)
-        self.voices.play(Sounds.UFO)
-        self.assertEqual(self.voices.render(5), [2 * s for s in self.ufo[:5]])
-
-    def test_a_looping_effect_wraps_until_stopped(self):
-        self.voices.set_looping(Sounds.UFO, True)
-        self.voices.render(len(self.ufo) - 3)
-        self.assertEqual(self.voices.render(6), self.ufo[-3:] + self.ufo[:3])
-        self.voices.set_looping(Sounds.UFO, False)
-        self.assertEqual(self.voices.render(6), [])
 
 
 class TestAudioStream(unittest.TestCase):
@@ -161,19 +102,15 @@ class TestAttachSound(unittest.TestCase):
 
         self.scene = SpaceInvadersScene()
 
-    def test_the_effects_play_on_the_speaker_through_the_stream(self):
+    def test_the_speaker_plays_through_the_stream(self):
         with unittest.mock.patch.object(audio, "AudioStream") as stream:
             stream.return_value.enabled = True
             self.assertTrue(audio.attach_sound(self.scene))
         stream.assert_called_once_with(self.scene.speaker.rate)
-        voices = self.scene.sound_board.player
-        self.assertIsInstance(voices, audio.EffectVoices)
-        self.assertIs(self.scene.speaker.sources[-1], voices)
         self.assertIs(self.scene.speaker.output, stream.return_value)
 
     def test_without_a_sound_card_it_stays_silent(self):
         with unittest.mock.patch.object(audio, "AudioStream") as stream:
             stream.return_value.enabled = False
             self.assertFalse(audio.attach_sound(self.scene))
-        self.assertIsNone(self.scene.sound_board.player)
         self.assertIsNone(self.scene.speaker.output)

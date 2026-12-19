@@ -1,90 +1,14 @@
 """
-Sound for the boards: the stream that plays the board's speaker on the
-computer's sound card, and the saucer, still an imitation.
+The stream that plays the board's speaker on the computer's sound card.
 
-The board's effects come from its circuits (xpire.devices.invaders_audio),
-except the flying saucer, made by an SN76477 chip that is not emulated yet:
-until it is, ``EffectVoices`` plays a waveform that imitates it (ported
-from the author's `emu` project), generated at start-up, as a source of the
-board's speaker, so it sounds at the tick the program starts it.
+The sound itself comes from the board's circuits, on the board's timeline
+(xpire.devices.speaker, xpire.devices.invaders_audio).
 """
 
-import math
 import sys
 import threading
-from typing import Dict, List
 
 import pygame
-
-from xpire.devices.sound import Sounds
-from xpire.devices.speaker import SAMPLE_RATE
-
-
-def synthesize(name: str, rate: int) -> List[float]:
-    """Return the samples (-1.0..1.0) of an imitated effect at the rate."""
-    if name != Sounds.UFO:
-        raise ValueError(f"Unknown sound: {name}")
-    # Warble; 0.5 s holds whole cycles of carrier and vibrato, so it loops
-    # without a click.
-    samples, phase = [], 0.0
-    for i in range(int(rate * 0.5)):
-        t = i / rate
-        samples.append(0.4 * math.sin(2 * math.pi * phase))
-        phase += (520 + 120 * math.sin(2 * math.pi * 8 * t)) / rate
-    return samples
-
-
-class EffectVoices:
-    """
-    The sound board's player (see xpire.devices.sound.Player) and a source
-    of its speaker: it plays the imitated effects, from the position each one
-    has reached, and ignores the ones the circuits make.
-    """
-
-    VOLUME = 0.5  # as the SN76477's route to the speaker in MAME
-
-    def __init__(self, rate: int = SAMPLE_RATE) -> None:
-        self.sounds: Dict[str, List[float]] = {
-            Sounds.UFO: [v * self.VOLUME for v in synthesize(Sounds.UFO, rate)]
-        }
-        # Each voice: [samples, position, looping].
-        self.voices: List[list] = []
-
-    def play(self, name: str) -> None:
-        if name in self.sounds:
-            self.voices.append([self.sounds[name], 0, False])
-
-    def set_looping(self, name: str, active: bool) -> None:
-        samples = self.sounds.get(name)
-        if samples is None:
-            return
-        self.voices = [voice for voice in self.voices if voice[0] is not samples]
-        if active:
-            self.voices.append([samples, 0, True])
-
-    def render(self, count: int) -> List[float]:
-        if not self.voices:
-            return []
-        mix = [0.0] * count
-        for voice in self.voices:
-            samples, position, looping = voice
-            done = 0
-            while done < count:
-                part = samples[position : position + count - done]
-                for i, sample in enumerate(part, done):
-                    mix[i] += sample
-                done += len(part)
-                position += len(part)
-                if position < len(samples):
-                    continue
-                if not looping:
-                    break
-                position = 0
-            voice[1] = position
-        self.voices = [
-            voice for voice in self.voices if voice[2] or voice[1] < len(voice[0])
-        ]
-        return mix
 
 
 class AudioStream:
@@ -165,16 +89,12 @@ class AudioStream:
 
 def attach_sound(scene) -> bool:
     """
-    Make the scene's board sound: the imitated saucer on its speaker (its
-    circuits already are), and the speaker on the computer's sound card.
+    Make the scene's board sound: its speaker on the computer's sound card.
     Returns False if there is no sound card.
     """
     speaker = scene.speaker
     stream = AudioStream(speaker.rate)
     if not stream.enabled:
         return False
-    voices = EffectVoices(speaker.rate)
-    scene.sound_board.player = voices
-    speaker.sources.append(voices)
     speaker.output = stream
     return True

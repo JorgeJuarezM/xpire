@@ -101,12 +101,16 @@ class TestTheBoardsSpeaker(unittest.TestCase):
         self.scene.handle_events = unittest.mock.Mock()
         self.output = Output()
         self.scene.speaker.output = self.output
-        self.player = unittest.mock.Mock()
-        self.scene.sound_board.player = self.player
-        self.started = []
-        self.player.play.side_effect = lambda name: self.started.append(
-            (name, self.scene.speaker.time, self.scene.scheduler.time)
-        )
+        self.writes = []
+        write = self.scene.sound_board.write
+
+        def spy(value, port=None):
+            write(value, port)
+            self.writes.append(
+                (port, value, self.scene.speaker.time, self.scene.scheduler.time)
+            )
+
+        self.scene.sound_board.write = spy
 
     def test_an_effect_starts_at_the_sample_of_its_write(self) -> None:
         # Busy loop of NOPs, then at 0x0100: MVI A,0x22; OUT 3 (amplifier
@@ -116,8 +120,8 @@ class TestTheBoardsSpeaker(unittest.TestCase):
         poke(cpu, 0x0100, bytes(0x200))
         poke(cpu, 0x0180, [0x3E, 0x22, 0xD3, 0x03])
         self.scene.run_frame()
-        (name, speaker_time, board_time), *_ = self.started
-        self.assertEqual(name, "shot")
+        (port, value, speaker_time, board_time), *_ = self.writes
+        self.assertEqual((port, value), (3, 0x22))
         # The speaker had rendered up to the write, within a sample: not up
         # to the end of a line or of the frame.
         self.assertLessEqual(board_time - speaker_time, TICKS_PER_SAMPLE)
