@@ -11,6 +11,7 @@ import pygame
 from faker import Faker
 
 from tests.base.base import ColorBaseTest
+from tests.memory import peek, poke
 from xpire.constants import Colors
 from xpire.exceptions import RomNotFound, RomTooLarge
 from xpire.scenes.space_invaders import (
@@ -32,14 +33,14 @@ class TestSpaceInvadersScene(ColorBaseTest):
 
     def test_load_rom(self):
         temp = tempfile.NamedTemporaryFile(delete=False)
-        memory_data = fake.binary(length=0xFFFF)
+        memory_data = fake.binary(length=0x2000)
         with open(temp.name, "wb") as f:
             f.write(bytearray(memory_data))
 
         self.scene.load_rom(temp.name)
         for i in range(len(memory_data)):
-            self.assertEqual(self.scene.cpu.memory[i], memory_data[i])
-        self.assertEqual(len(self.scene.cpu.memory), 0x10000)
+            self.assertEqual(peek(self.scene.cpu, i), memory_data[i])
+        self.assertEqual(bytes(self.scene.rom.data), memory_data)
 
     def test_load_rom_not_found(self):
         with self.assertRaises(RomNotFound):
@@ -51,37 +52,35 @@ class TestSpaceInvadersScene(ColorBaseTest):
             f.write(bytes(i & 0xFF for i in range(size)))
         return path
 
-    def test_load_rom_of_exactly_64kb(self):
-        with tempfile.TemporaryDirectory() as directory:
-            self.scene.load_rom(self.write_rom(directory, 0x10000))
-
-        self.assertEqual(len(self.scene.cpu.memory), 0x10000)
-        self.assertEqual(self.scene.cpu.memory[0x0000], 0x00)
-        self.assertEqual(self.scene.cpu.memory[0xFFFF], 0xFF)
-
-    def test_load_rom_larger_than_64kb(self):
+    def test_load_rom_larger_than_the_rom(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(RomTooLarge) as context:
-                self.scene.load_rom(self.write_rom(directory, 0x10001))
+                self.scene.load_rom(self.write_rom(directory, 0x2001))
 
-        self.assertEqual(context.exception.size, 0x10001)
-        self.assertEqual(context.exception.max_size, 0x10000)
+        self.assertEqual(context.exception.size, 0x2001)
+        self.assertEqual(context.exception.max_size, 0x2000)
 
-    def test_load_small_rom_fills_memory_with_zeros(self):
+    def test_load_small_rom_is_padded_with_zeros(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.scene.load_rom(self.write_rom(directory, 0x100))
+
+        self.assertEqual(len(self.scene.rom.data), 0x2000)
+        self.assertEqual(peek(self.scene.cpu, 0x00FF), 0xFF)
+        self.assertEqual(bytes(self.scene.rom.data[0x100:]), bytes(0x1F00))
+
+    def test_loading_a_rom_keeps_the_ram(self):
+        self.scene.cpu.write_memory_byte(0x2000, 0x12)
         with tempfile.TemporaryDirectory() as directory:
             self.scene.load_rom(self.write_rom(directory, 0x2000))
-
-        self.assertEqual(len(self.scene.cpu.memory), 0x10000)
-        self.assertEqual(self.scene.cpu.memory[0x1FFF], 0xFF)
-        self.assertEqual(bytes(self.scene.cpu.memory[0x2000:]), bytes(0x10000 - 0x2000))
+        self.assertEqual(peek(self.scene.cpu, 0x2000), 0x12)
 
     def test_rom_is_read_only(self):
-        self.scene.cpu.memory[0x1FFF] = 0xAA
+        poke(self.scene.cpu, 0x1FFF, 0xAA)
         self.scene.cpu.write_memory_byte(0x0000, 0x12)
         self.scene.cpu.write_memory_byte(0x1FFF, 0x34)
 
-        self.assertEqual(self.scene.cpu.memory[0x0000], 0x00)
-        self.assertEqual(self.scene.cpu.memory[0x1FFF], 0xAA)
+        self.assertEqual(peek(self.scene.cpu, 0x0000), 0x00)
+        self.assertEqual(peek(self.scene.cpu, 0x1FFF), 0xAA)
 
     def test_ram_is_writable(self):
         self.scene.cpu.write_memory_byte(0x2000, 0x12)
@@ -89,21 +88,22 @@ class TestSpaceInvadersScene(ColorBaseTest):
 
         self.assertEqual(self.scene.cpu.read_memory_byte(0x2000), 0x12)
         self.assertEqual(self.scene.cpu.read_memory_byte(0x3FFF), 0x34)
+        self.assertEqual(self.scene.ram.data[0x0000], 0x12)
 
     def test_writes_above_0x4000_mirror_ram(self):
         self.scene.cpu.write_memory_byte(0x6000, 0x12)
         self.scene.cpu.write_memory_byte(0xFFFF, 0x34)
 
-        self.assertEqual(self.scene.cpu.memory[0x2000], 0x12)
-        self.assertEqual(self.scene.cpu.memory[0x3FFF], 0x34)
+        self.assertEqual(peek(self.scene.cpu, 0x2000), 0x12)
+        self.assertEqual(peek(self.scene.cpu, 0x3FFF), 0x34)
 
     def test_writes_to_rom_mirror_are_ignored(self):
         self.scene.cpu.write_memory_byte(0x4000, 0x12)
-        self.assertEqual(self.scene.cpu.memory[0x0000], 0x00)
+        self.assertEqual(peek(self.scene.cpu, 0x0000), 0x00)
 
     def test_reads_above_0x4000_mirror_rom_and_ram(self):
-        self.scene.cpu.memory[0x0010] = 0x12
-        self.scene.cpu.memory[0x2010] = 0x34
+        poke(self.scene.cpu, 0x0010, 0x12)
+        poke(self.scene.cpu, 0x2010, 0x34)
 
         self.assertEqual(self.scene.cpu.read_memory_byte(0x4010), 0x12)
         self.assertEqual(self.scene.cpu.read_memory_byte(0xE010), 0x34)
@@ -138,7 +138,7 @@ class TestSpaceInvadersScene(ColorBaseTest):
 
         # IN 1, as executed by the game
         self.scene.cpu.PC = 0x0000
-        self.scene.cpu.memory[0x0000:0x0002] = bytes([0xDB, 0x01])
+        poke(self.scene.cpu, 0x0000, bytes([0xDB, 0x01]))
         self.scene.cpu.execute_instruction()
         self.assertEqual(self.scene.cpu.registers.A, 0x08)
 
@@ -250,7 +250,7 @@ class TestSpaceInvadersScene(ColorBaseTest):
 
     def run_program(self, program: bytes, frames: int) -> list:
         """Run a looping program; return the cycles executed in each frame."""
-        self.scene.cpu.memory[0 : len(program)] = program
+        poke(self.scene.cpu, 0, program)
         self.scene.handle_events = unittest.mock.Mock()
         executed = []
         execute = self.scene.cpu.execute_instruction
@@ -290,10 +290,10 @@ class TestSpaceInvadersScene(ColorBaseTest):
 
     def test_interrupts_are_128_and_134_lines_apart(self):
         # EI; HLT; JMP 0 at 0, and EI; RET at the RST 1 and RST 2 vectors.
-        memory = self.scene.cpu.memory
-        memory[0:5] = bytes([0xFB, 0x76, 0xC3, 0x00, 0x00])
-        memory[0x08:0x0A] = bytes([0xFB, 0xC9])
-        memory[0x10:0x12] = bytes([0xFB, 0xC9])
+        cpu = self.scene.cpu
+        poke(cpu, 0x00, [0xFB, 0x76, 0xC3, 0x00, 0x00])
+        poke(cpu, 0x08, [0xFB, 0xC9])
+        poke(cpu, 0x10, [0xFB, 0xC9])
         self.scene.cpu.SP = 0x2400
         self.scene.handle_events = unittest.mock.Mock()
         accepted = []
@@ -318,14 +318,14 @@ class TestSpaceInvadersScene(ColorBaseTest):
         self.scene.get_ink_color = unittest.mock.Mock()
         self.scene.get_ink_color.return_value = Colors.RED
 
-        self.scene.cpu.memory[0x2400:0x2420] = [0xFF] * 0x20
+        poke(self.scene.cpu, 0x2400, [0xFF] * 0x20)
         self.scene.draw_line(0)
         for i in range(self.scene.surface.get_width()):
             self.assertEqual(self.scene.surface.get_at((i, 0)), Colors.RED)
             self.assertNotEqual(self.scene.surface.get_at((i, 1)), Colors.RED)
 
     def test_draw_line_bit_0_is_the_leftmost_pixel(self):
-        self.scene.cpu.memory[0x2400 + 5 * 32] = 0b00000101
+        poke(self.scene.cpu, 0x2400 + 5 * 32, 0b00000101)
         self.scene.draw_line(5)
 
         lit = [x for x in range(8) if self.scene.surface.get_at((x, 5)) == Colors.WHITE]
@@ -333,7 +333,7 @@ class TestSpaceInvadersScene(ColorBaseTest):
         self.assertEqual(self.scene.surface.get_at((1, 5)), Colors.BLACK)
 
     def test_draw_line_maps_each_byte_to_8_pixels(self):
-        self.scene.cpu.memory[0x2400 + 31] = 0x80  # last byte of line 0
+        poke(self.scene.cpu, 0x2400 + 31, 0x80)  # last byte of line 0
         self.scene.draw_line(0)
 
         self.assertEqual(self.scene.surface.get_at((255, 0)), Colors.WHITE)

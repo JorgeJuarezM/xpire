@@ -17,7 +17,7 @@ chip that ignores lower address lines (the color RAM of Space Chaser) decodes
 them itself.
 """
 
-from typing import List, Tuple
+from typing import Callable, List, Optional, Tuple
 
 from xpire.exceptions import InvalidMemoryMap
 
@@ -34,9 +34,16 @@ class MemoryDevice:
 
     ``read`` and ``write`` receive the address relative to the chip, from 0 to
     ``size - 1``.
+
+    A chip whose bytes can be read without side effects (RAM, ROM) sets
+    ``data`` to them: the bus then reads them directly instead of calling
+    ``read``, which is much faster, as MAME does with its memory banks. The
+    bus keeps the ``data`` it was mapped with: map the device again after
+    replacing it.
     """
 
     size: int
+    data: Optional[bytearray] = None
 
     def read(self, address: int) -> int:
         raise NotImplementedError
@@ -60,10 +67,14 @@ class RAM(MemoryDevice):
 
 
 class ROM(MemoryDevice):
-    """Read-only memory with the given contents: writes are ignored."""
+    """
+    Read-only memory with the given contents: the CPU's writes are ignored.
+    ``data`` is a copy of the contents, which the machine (or a test) can
+    program, as an EPROM programmer would.
+    """
 
     def __init__(self, data: bytes) -> None:
-        self.data = bytes(data)
+        self.data = bytearray(data)
         self.size = len(self.data)
 
     def read(self, address: int) -> int:
@@ -101,7 +112,11 @@ class MemoryBus:
 
     def __init__(self, unmapped_value: int = 0x00) -> None:
         self.unmapped = Unmapped(unmapped_value)
-        self._pages: List[Tuple[MemoryDevice, int]] = [(self.unmapped, 0)] * PAGE_COUNT
+        # For each page: the device, the address of the page in it, and the
+        # function that reads a byte of it (see MemoryDevice.data).
+        self._pages: List[Tuple[MemoryDevice, int, Callable[[int], int]]] = [
+            (self.unmapped, 0, self.unmapped.read)
+        ] * PAGE_COUNT
 
     def map(
         self,
@@ -147,10 +162,11 @@ class MemoryBus:
             )
 
         decoded = ~mirror & ADDRESS_MASK
+        reader = device.read if device.data is None else device.data.__getitem__
         for page in range(PAGE_COUNT):
             address = (page << PAGE_BITS) & decoded
             if start <= address <= end:
-                self._pages[page] = (device, address - start)
+                self._pages[page] = (device, address - start, reader)
 
     def unmap(self, start: int, end: int, mirror: int = 0x0000) -> None:
         """Disconnect the addresses ``start``-``end`` and their mirrors."""
@@ -158,17 +174,17 @@ class MemoryBus:
 
     def device_at(self, address: int) -> Tuple[MemoryDevice, int]:
         """The device that answers at ``address``, and its address in it."""
-        device, offset = self._pages[(address >> PAGE_BITS) & (PAGE_COUNT - 1)]
+        device, offset, _ = self._pages[(address >> PAGE_BITS) & (PAGE_COUNT - 1)]
         if device is self.unmapped:
             return device, 0
         return device, offset + (address & (PAGE_SIZE - 1))
 
     def read(self, address: int) -> int:
         """The byte that the selected device puts on the data bus."""
-        device, offset = self._pages[(address >> PAGE_BITS) & (PAGE_COUNT - 1)]
-        return device.read(offset + (address & (PAGE_SIZE - 1)))
+        _, offset, reader = self._pages[(address >> 8) & 0xFF]
+        return reader(offset + (address & 0xFF))
 
     def write(self, address: int, value: int) -> None:
         """Write ``value`` to the device selected by ``address``, if any."""
-        device, offset = self._pages[(address >> PAGE_BITS) & (PAGE_COUNT - 1)]
-        device.write(offset + (address & (PAGE_SIZE - 1)), value)
+        device, offset, _ = self._pages[(address >> 8) & 0xFF]
+        device.write(offset + (address & 0xFF), value)

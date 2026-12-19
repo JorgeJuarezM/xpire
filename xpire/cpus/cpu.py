@@ -4,11 +4,16 @@ CPU module for the CPU emulator.
 This module defines the CPU class, which represents the CPU emulator.
 It provides methods to read and write memory cells, and to execute
 instructions.
+
+The CPU has no memory of its own: as on the hardware, it reads and writes
+through the memory bus (``memory_bus``), and the machine decides which chip
+answers at each address by mapping its chips on the bus.
 """
 
 import xpire.instructions.common as OPCodes
 from xpire.cpus.abstract import AbstractCPU
 from xpire.devices.bus import Bus
+from xpire.devices.memory import RAM, MemoryBus
 from xpire.exceptions import UnknownOpcode
 from xpire.flags import FlagsManager
 from xpire.instructions.manager import InstructionManager as manager
@@ -33,14 +38,11 @@ class CPU(AbstractCPU):
 
     cycles: int
 
-    memory: bytearray
     registers: Registers
 
-    # Memory map. The default is 64 KB of flat, writable RAM. A machine can
-    # mirror its memory (address_mask) and make its first rom_size bytes
-    # read-only.
-    address_mask: int
-    rom_size: int
+    # The memory bus. By default it has 64 KB of RAM on the whole address
+    # space; a machine maps its own chips on it.
+    memory_bus: MemoryBus
 
     def __init__(self) -> None:
         """
@@ -52,9 +54,8 @@ class CPU(AbstractCPU):
 
         The CPU object starts a new thread to execute instructions.
         """
-        self.memory = bytearray(0x10000)
-        self.address_mask = 0xFFFF
-        self.rom_size = 0x0000
+        self.memory_bus = MemoryBus()
+        self.memory_bus.map(0x0000, 0xFFFF, RAM(0x10000))
         self.registers = Registers()
 
         self.SP = 0x0000
@@ -86,7 +87,7 @@ class CPU(AbstractCPU):
         # Hot path: fetch and dispatch inline instead of calling fetch_byte()
         # and manager.execute(), which costs two extra calls per instruction.
         pc = self.PC
-        opcode = self.memory[pc & self.address_mask]
+        opcode = self.memory_bus.read(pc)
         self.PC = (pc + 1) & 0xFFFF
         try:
             handler, registers = self.instructions[opcode]
@@ -119,14 +120,12 @@ class CPU(AbstractCPU):
         Fetch a byte from memory at the current program counter (PC) and
         increment the PC by one after the fetch.
 
-        Memory is read directly, as read_memory_byte() does, to save a call.
-
         Returns:
             int: The value of the fetched byte.
         """
         pc = self.PC
         self.PC = (pc + 1) & 0xFFFF
-        return self.memory[pc & self.address_mask]
+        return self.memory_bus.read(pc)
 
     def fetch_word(self) -> int:
         """
@@ -142,16 +141,15 @@ class CPU(AbstractCPU):
         """
         pc = self.PC
         self.PC = (pc + 2) & 0xFFFF
-        mask = self.address_mask
-        return self.memory[(pc + 1) & mask] << 8 | self.memory[pc & mask]
+        read = self.memory_bus.read
+        return read((pc + 1) & 0xFFFF) << 8 | read(pc)
 
     def read_memory_byte(self, addr: int) -> int:
         """
         Read a byte from memory at the specified address.
 
-        This method retrieves a byte from the memory at the given
-        address. The address is masked with the machine's address mask,
-        so it wraps around the address space and follows its mirrors.
+        The memory bus selects the chip that answers at the address, as the
+        machine mapped them; the address wraps around the 64 KB space.
 
         Args:
             addr (int): The memory address to read the byte from.
@@ -159,7 +157,7 @@ class CPU(AbstractCPU):
         Returns:
             int: The byte value stored at the specified memory address.
         """
-        return self.memory[addr & self.address_mask]
+        return self.memory_bus.read(addr)
 
     def read_memory_word_bytes(self, addr: int) -> tuple[int, int]:
         """

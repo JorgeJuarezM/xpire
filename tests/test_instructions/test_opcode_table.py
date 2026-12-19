@@ -9,6 +9,7 @@ decorator in that same PR.
 
 import unittest
 
+from tests.memory import poke
 from xpire.cpus.intel_8080 import Intel8080
 
 # Cycles for every opcode. For conditional CALL and RET this is the value
@@ -71,7 +72,7 @@ def execute_single(opcode: int, flags_set: bool) -> int:
     cpu.registers.HL = 0x2000
     for flag in ("C", "P", "A", "Z", "S"):
         setattr(cpu.flags, flag, flags_set)
-    cpu.memory[cpu.PC] = opcode
+    poke(cpu, cpu.PC, opcode)
 
     cpu.cycles = 0
     cpu.execute_instruction()

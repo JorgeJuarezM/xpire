@@ -11,6 +11,7 @@ Only what the diagnostic ROMs need is emulated:
 
 from dataclasses import dataclass
 
+from tests.memory import poke
 from xpire.cpus.intel_8080 import Intel8080
 from xpire.utils import join_bytes
 
@@ -38,9 +39,9 @@ class CpmHarness:
             raise ValueError("Program does not fit in memory")
 
         self.cpu = Intel8080()
-        self.cpu.memory[TPA_ADDRESS : TPA_ADDRESS + len(program)] = program
+        poke(self.cpu, TPA_ADDRESS, program)
         # BDOS calls are intercepted before executing; RET is a fallback.
-        self.cpu.memory[BDOS_ADDRESS] = RET_OPCODE
+        poke(self.cpu, BDOS_ADDRESS, RET_OPCODE)
         self.cpu.PC = TPA_ADDRESS
         self.output = []
         self.total_cycles = 0

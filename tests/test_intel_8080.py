@@ -3,7 +3,9 @@ import unittest.mock
 
 from faker import Faker
 
+from tests.memory import peek, poke
 from xpire.cpus.intel_8080 import Intel8080
+from xpire.devices.memory import RAM, MemoryBus
 from xpire.exceptions import UnknownOpcode
 
 fake = Faker()
@@ -28,13 +30,13 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.write_memory_byte(0x4000, 0x34)
         self.cpu.write_memory_byte(0x10000, 0x56)  # wraps to 0x0000
 
-        self.assertEqual(self.cpu.memory[0x4000], 0x34)
+        self.assertEqual(peek(self.cpu, 0x4000), 0x34)
         self.assertEqual(self.cpu.read_memory_byte(0x0000), 0x56)
         self.assertEqual(self.cpu.read_memory_byte(0x14000), 0x34)
 
     def test_execute_instruction_unknown_opcode_raises(self):
         self.cpu.instructions = {}
-        self.cpu.memory[0x0000] = 0x00
+        poke(self.cpu, 0x0000, 0x00)
 
         with self.assertRaises(UnknownOpcode) as context:
             self.cpu.execute_instruction()
@@ -44,16 +46,24 @@ class TestIntel8080(unittest.TestCase):
 
     def test_fetch_word_wraps_around_the_address_space(self):
         self.cpu.PC = 0xFFFF
-        self.cpu.memory[0xFFFF] = 0x34
-        self.cpu.memory[0x0000] = 0x12
+        poke(self.cpu, 0xFFFF, 0x34)
+        poke(self.cpu, 0x0000, 0x12)
 
         self.assertEqual(self.cpu.fetch_word(), 0x1234)
         self.assertEqual(self.cpu.PC, 0x0001)
 
-    def test_fetch_follows_the_address_mask(self):
-        self.cpu.address_mask = 0x3FFF
-        self.cpu.memory[0x0010] = 0x42
-        self.cpu.memory[0x0011] = 0x99
+    def test_default_memory_is_64_kb_of_ram(self):
+        device, offset = self.cpu.memory_bus.device_at(0xFFFF)
+        self.assertIsInstance(device, RAM)
+        self.assertEqual((device.size, offset), (0x10000, 0xFFFF))
+        self.cpu.write_memory_byte(0xFFFF, 0x12)
+        self.assertEqual(self.cpu.read_memory_byte(0xFFFF), 0x12)
+
+    def test_fetch_goes_through_the_memory_bus(self):
+        self.cpu.memory_bus = MemoryBus()
+        self.cpu.memory_bus.map(0x0000, 0x3FFF, RAM(0x4000), mirror=0xC000)
+        poke(self.cpu, 0x0010, 0x42)
+        poke(self.cpu, 0x0011, 0x99)
         self.cpu.PC = 0x4010
 
         self.assertEqual(self.cpu.fetch_byte(), 0x42)
@@ -66,8 +76,8 @@ class TestIntel8080(unittest.TestCase):
         Test fetching a 16-bit word from memory.
         """
         self.cpu.PC = 0x0000
-        self.cpu.memory[0x0000] = 0x12
-        self.cpu.memory[0x0001] = 0x34
+        poke(self.cpu, 0x0000, 0x12)
+        poke(self.cpu, 0x0001, 0x34)
         assert self.cpu.fetch_word() == 0x3412, "Shoud fetch correct word"
 
     def test_fetch_byte(self):
@@ -75,7 +85,7 @@ class TestIntel8080(unittest.TestCase):
         Test fetching a byte from memory.
         """
         self.cpu.PC = 0x0000
-        self.cpu.memory[0x0000] = 0x12
+        poke(self.cpu, 0x0000, 0x12)
         assert self.cpu.fetch_byte() == 0x12, "Shoud fetch correct byte"
 
     def test_flags(self):
@@ -241,8 +251,8 @@ class TestIntel8080(unittest.TestCase):
     def test_add_immediate_to_accumulator(self):
         self.cpu.registers.A = 0x14
         self.cpu.PC = 0x0000
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.adi_d8()
         self.assertEqual(self.cpu.registers.A, 0x56)
@@ -262,8 +272,8 @@ class TestIntel8080(unittest.TestCase):
         Reads word on litle endian order.
         """
         self.cpu.PC = 0x0000
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.assertEqual(self.cpu.read_memory_word_bytes(0x0000), (0xBE, 0x42))
 
@@ -276,8 +286,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.write_memory_word(0x0000, 0x42, 0xBE)
 
-        self.assertEqual(self.cpu.memory[0x0000], 0xBE)
-        self.assertEqual(self.cpu.memory[0x0001], 0x42)
+        self.assertEqual(peek(self.cpu, 0x0000), 0xBE)
+        self.assertEqual(peek(self.cpu, 0x0001), 0x42)
 
     def test_push_to_stack(self):
         """
@@ -289,8 +299,8 @@ class TestIntel8080(unittest.TestCase):
 
         self.cpu.push("HL")
 
-        self.assertEqual(self.cpu.memory[self.cpu.SP], 0xFF)
-        self.assertEqual(self.cpu.memory[self.cpu.SP - 1], 0x00)
+        self.assertEqual(peek(self.cpu, self.cpu.SP), 0xFF)
+        self.assertEqual(peek(self.cpu, self.cpu.SP - 1), 0x00)
         self.assertEqual(self.cpu.SP, 0xFFFE)
 
     def test_add_register_to_accumulator(self):
@@ -312,22 +322,22 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.SP = 0xAABB
         self.cpu.registers.HL = 0x00CC
 
-        self.cpu.memory[self.cpu.SP] = 0xDD
-        self.cpu.memory[self.cpu.SP + 1] = 0xDE
+        poke(self.cpu, self.cpu.SP, 0xDD)
+        poke(self.cpu, self.cpu.SP + 1, 0xDE)
 
         self.cpu.xthl()
 
         self.assertEqual(self.cpu.registers.HL, 0xDEDD)  # SP, SP + 1
-        self.assertEqual(self.cpu.memory[self.cpu.SP], 0xCC)  # L
-        self.assertEqual(self.cpu.memory[self.cpu.SP + 1], 0x00)  # H
+        self.assertEqual(peek(self.cpu, self.cpu.SP), 0xCC)  # L
+        self.assertEqual(peek(self.cpu, self.cpu.SP + 1), 0x00)  # H
 
     def test_increment_memory_address_on_hl(self):
         self.cpu.registers.HL = 0x0000
-        self.cpu.memory[0x0000] = 0x19
+        poke(self.cpu, 0x0000, 0x19)
 
         self.cpu.inr_m()
 
-        self.assertEqual(self.cpu.memory[0x0000], 0x1A)
+        self.assertEqual(peek(self.cpu, 0x0000), 0x1A)
         self.assertEqual(self.cpu.flags.S, False)
         self.assertEqual(self.cpu.flags.Z, False)
         self.assertEqual(self.cpu.flags.P, False)
@@ -337,7 +347,7 @@ class TestIntel8080(unittest.TestCase):
     def test_accumulator_and_immediate(self):
         self.cpu.registers.A = 0x14
         self.cpu.PC = 0x0000
-        self.cpu.memory[0x0000] = 0x42
+        poke(self.cpu, 0x0000, 0x42)
 
         self.cpu.ani_d8()
 
@@ -352,8 +362,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
 
         self.cpu.flags.S = True
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.jm_addr()
 
@@ -363,8 +373,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
 
         self.cpu.flags.S = False
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.jm_addr()
 
@@ -373,7 +383,7 @@ class TestIntel8080(unittest.TestCase):
     def test_substract_immediate_from_accumulator(self):
         self.cpu.registers.A = 0x14
         self.cpu.PC = 0x0000
-        self.cpu.memory[0x0000] = 0x42
+        poke(self.cpu, 0x0000, 0x42)
 
         self.cpu.sui_d8()
 
@@ -385,12 +395,12 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.flags.A, True)
 
     def test_compare_register_with_accumulator(self):
-        self.cpu.memory[0x0000] = 0x0E  # MVI C, 14h
-        self.cpu.memory[0x0001] = 0x14
-        self.cpu.memory[0x0002] = 0x3E  # MVI A, 14h
-        self.cpu.memory[0x0003] = 0x14
-        self.cpu.memory[0x0004] = 0xB9  # CMP C
-        self.cpu.memory[0x0005] = 0x76  # HLT
+        poke(self.cpu, 0x0000, 0x0E)  # MVI C, 14h
+        poke(self.cpu, 0x0001, 0x14)
+        poke(self.cpu, 0x0002, 0x3E)  # MVI A, 14h
+        poke(self.cpu, 0x0003, 0x14)
+        poke(self.cpu, 0x0004, 0xB9)  # CMP C
+        poke(self.cpu, 0x0005, 0x76)  # HLT
 
         self.cpu.PC = 0x0000
 
@@ -422,8 +432,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.cnc_addr()
 
@@ -435,8 +445,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.cnc_addr()
 
@@ -444,17 +454,17 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.SP, 0x0000)
 
     def test_compare_register_with_memory(self):
-        self.cpu.memory[0x0000] = 0x26  # MVI H, FFh
-        self.cpu.memory[0x0001] = 0xFF
-        self.cpu.memory[0x0002] = 0x2E  # MVI L, FFh
-        self.cpu.memory[0x0003] = 0xFF
-        self.cpu.memory[0x0004] = 0x3E  # MVI A, 14h
-        self.cpu.memory[0x0005] = 0x14
-        self.cpu.memory[0x0006] = 0x32  # STA FFFFh
-        self.cpu.memory[0x0007] = 0xFF
-        self.cpu.memory[0x0008] = 0xFF
-        self.cpu.memory[0x0009] = 0xBE  # CMP M
-        self.cpu.memory[0x000A] = 0x76  # HLT
+        poke(self.cpu, 0x0000, 0x26)  # MVI H, FFh
+        poke(self.cpu, 0x0001, 0xFF)
+        poke(self.cpu, 0x0002, 0x2E)  # MVI L, FFh
+        poke(self.cpu, 0x0003, 0xFF)
+        poke(self.cpu, 0x0004, 0x3E)  # MVI A, 14h
+        poke(self.cpu, 0x0005, 0x14)
+        poke(self.cpu, 0x0006, 0x32)  # STA FFFFh
+        poke(self.cpu, 0x0007, 0xFF)
+        poke(self.cpu, 0x0008, 0xFF)
+        poke(self.cpu, 0x0009, 0xBE)  # CMP M
+        poke(self.cpu, 0x000A, 0x76)  # HLT
 
         self.cpu.PC = 0x0000
         run_until_halt(self.cpu)
@@ -471,7 +481,7 @@ class TestIntel8080(unittest.TestCase):
     def test_compare_register_with_memory_opposite(self):
         self.cpu.registers.A = 0x14
         self.cpu.PC = 0x0000
-        self.cpu.memory[0x0000] = 0x42
+        poke(self.cpu, 0x0000, 0x42)
 
         self.cpu.cmp_m()
 
@@ -510,8 +520,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
 
         self.cpu.flags.Z = False
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.jnz_addr()
 
@@ -526,11 +536,11 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.PC, 0x0002)
 
     def test_compare_register_with_immediate(self):
-        self.cpu.memory[0x0000] = 0x3E  # MVI A, 14h
-        self.cpu.memory[0x0001] = 0x14
-        self.cpu.memory[0x0002] = 0xFE  # CPI 14h
-        self.cpu.memory[0x0003] = 0x14
-        self.cpu.memory[0x0004] = 0x76  # HLT
+        poke(self.cpu, 0x0000, 0x3E)  # MVI A, 14h
+        poke(self.cpu, 0x0001, 0x14)
+        poke(self.cpu, 0x0002, 0xFE)  # CPI 14h
+        poke(self.cpu, 0x0003, 0x14)
+        poke(self.cpu, 0x0004, 0x76)  # HLT
 
         self.cpu.PC = 0x0000
         run_until_halt(self.cpu)
@@ -546,8 +556,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.rnc()
 
@@ -559,8 +569,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.rnc()
 
@@ -572,8 +582,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.rc()
 
@@ -585,8 +595,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.rc()
 
@@ -597,7 +607,7 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.registers.A = 0x14
         self.cpu.PC = 0x0000
 
-        self.cpu.memory[0x0000] = 0x14
+        poke(self.cpu, 0x0000, 0x14)
         self.cpu.registers.HL = 0x0000
 
         self.cpu.ora_m()
@@ -613,8 +623,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
 
         self.cpu.flags.Z = True
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.jz_addr()
 
@@ -632,8 +642,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
 
         self.cpu.flags.P = True
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.jpe_addr()
 
@@ -662,8 +672,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
 
         self.cpu.flags.C = False
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.jnc_addr()
 
@@ -681,8 +691,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
 
         self.cpu.flags.C = True
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.jc_addr()
 
@@ -728,8 +738,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.rz()
 
@@ -741,8 +751,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.rz()
 
@@ -754,8 +764,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.rnz()
 
@@ -767,8 +777,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.rnz()
 
@@ -776,10 +786,10 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.SP, 0x0000)
 
     def test_decrement_memory_byte(self):
-        self.cpu.memory[0x0000] = 0x14
+        poke(self.cpu, 0x0000, 0x14)
         self.cpu.dcr_m()
 
-        self.assertEqual(self.cpu.memory[0x0000], 0x13)
+        self.assertEqual(peek(self.cpu, 0x0000), 0x13)
         self.assertEqual(self.cpu.flags.S, False)
         self.assertEqual(self.cpu.flags.Z, False)
         self.assertEqual(self.cpu.flags.P, False)
@@ -792,8 +802,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.cz_addr()
 
@@ -805,8 +815,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.cz_addr()
 
@@ -818,8 +828,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.cnz_addr()
 
@@ -831,8 +841,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.cnz_addr()
 
@@ -841,7 +851,7 @@ class TestIntel8080(unittest.TestCase):
 
     def test_substract_immdiate_from_accumulator_with_borrow(self):
         self.cpu.registers.A = 0x14
-        self.cpu.memory[0x0000] = 0x21
+        poke(self.cpu, 0x0000, 0x21)
         self.cpu.sbi_d8()
 
         self.assertEqual(self.cpu.registers.A, 0xF3)
@@ -856,8 +866,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.rm()
 
@@ -869,8 +879,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.rm()
 
@@ -882,8 +892,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.rp()
 
@@ -895,8 +905,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.rp()
 
@@ -908,8 +918,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.cpe_addr()
 
@@ -921,8 +931,8 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.PC = 0x0000
         self.cpu.SP = 0x0000
 
-        self.cpu.memory[0x0000] = 0x42
-        self.cpu.memory[0x0001] = 0xBE
+        poke(self.cpu, 0x0000, 0x42)
+        poke(self.cpu, 0x0001, 0xBE)
 
         self.cpu.cpe_addr()
 
@@ -931,7 +941,7 @@ class TestIntel8080(unittest.TestCase):
 
     def test_and_memory_to_accumulator(self):
         self.cpu.registers.A = 0xCC
-        self.cpu.memory[0x0000] = 0x0F
+        poke(self.cpu, 0x0000, 0x0F)
         self.cpu.and_memory_to_accumulator()
 
         self.assertEqual(self.cpu.registers.A, 0x0C)
@@ -951,7 +961,7 @@ class TestIntel8080(unittest.TestCase):
     def test_input(self, mock_read):
         mock_read.return_value = 0x00
         self.cpu.registers.A = 0x00
-        self.cpu.memory[0x0000] = 0x01  # PORT 1
+        poke(self.cpu, 0x0000, 0x01)  # PORT 1
         self.cpu.in_d8()
         self.assertEqual(self.cpu.registers.A, 0x00)
         mock_read.assert_called_once_with(0x01)
@@ -960,7 +970,7 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.registers.A = 0x99
         self.cpu.registers.BC = 0x1234
         self.cpu.stax_reg("BC")
-        self.assertEqual(self.cpu.memory[0x1234], 0x99)
+        self.assertEqual(peek(self.cpu, 0x1234), 0x99)
 
     def test_daa(self):
         self.cpu.flags.C = True
@@ -997,19 +1007,19 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.flags.C, False)
 
     def test_shld(self):
-        self.cpu.memory[0x00] = 0xFE
-        self.cpu.memory[0x01] = 0xFF
+        poke(self.cpu, 0x00, 0xFE)
+        poke(self.cpu, 0x01, 0xFF)
         self.cpu.registers.HL = 0x1234
         self.cpu.shld()
         self.assertEqual(self.cpu.PC, 0x0002)
-        self.assertEqual(self.cpu.memory[0xFFFE], 0x34)
-        self.assertEqual(self.cpu.memory[0xFFFF], 0x12)
+        self.assertEqual(peek(self.cpu, 0xFFFE), 0x34)
+        self.assertEqual(peek(self.cpu, 0xFFFF), 0x12)
 
     def test_lhld(self):
-        self.cpu.memory[0x00] = 0xFE
-        self.cpu.memory[0x01] = 0xFF
-        self.cpu.memory[0xFFFE] = 0x34
-        self.cpu.memory[0xFFFF] = 0x12
+        poke(self.cpu, 0x00, 0xFE)
+        poke(self.cpu, 0x01, 0xFF)
+        poke(self.cpu, 0xFFFE, 0x34)
+        poke(self.cpu, 0xFFFF, 0x12)
         self.cpu.lhld()
         self.assertEqual(self.cpu.PC, 0x0002)
         self.assertEqual(self.cpu.registers.HL, 0x1234)
@@ -1020,12 +1030,12 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.registers.A, 0x66)
 
     def test_mvi_m_d8(self):
-        self.cpu.memory[0x0000] = 0x99
+        poke(self.cpu, 0x0000, 0x99)
         self.cpu.registers.HL = 0xFFFF
-        self.cpu.memory[self.cpu.registers.HL] = 0x00
+        poke(self.cpu, self.cpu.registers.HL, 0x00)
 
         self.cpu.mvi_m_d8()
-        self.assertEqual(self.cpu.memory[self.cpu.registers.HL], 0x99)
+        self.assertEqual(peek(self.cpu, self.cpu.registers.HL), 0x99)
 
     def test_dad_sp(self):
         self.cpu.registers.HL = 0x0001
@@ -1034,15 +1044,15 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.registers.HL, 0x1235)
 
     def test_lda_addr(self):
-        self.cpu.memory[0x0000] = 0xFF
-        self.cpu.memory[0x0001] = 0xFF
-        self.cpu.memory[0xFFFF] = 0x99
+        poke(self.cpu, 0x0000, 0xFF)
+        poke(self.cpu, 0x0001, 0xFF)
+        poke(self.cpu, 0xFFFF, 0x99)
         self.cpu.lda_addr()
         self.assertEqual(self.cpu.registers.A, 0x99)
 
     def test_mov_reg_m(self):
         self.cpu.registers.HL = 0xFFFF
-        self.cpu.memory[0xFFFF] = 0x99
+        poke(self.cpu, 0xFFFF, 0x99)
         self.cpu.mov_reg_m("A")
         self.assertEqual(self.cpu.registers.A, 0x99)
 
@@ -1050,26 +1060,26 @@ class TestIntel8080(unittest.TestCase):
         self.cpu.registers.HL = 0xFFFF
         self.cpu.registers.A = 0x99
         self.cpu.mov_m_reg("A")
-        self.assertEqual(self.cpu.memory[0xFFFF], 0x99)
+        self.assertEqual(peek(self.cpu, 0xFFFF), 0x99)
 
     def test_add_m(self):
         self.cpu.registers.A = 0x01
         self.cpu.registers.HL = 0xFFFF
-        self.cpu.memory[0xFFFF] = 0x99
+        poke(self.cpu, 0xFFFF, 0x99)
         self.cpu.add_m()
         self.assertEqual(self.cpu.registers.A, 0x9A)
 
     def test_adc_m(self):
         self.cpu.registers.A = 0x01
         self.cpu.registers.HL = 0xFFFF
-        self.cpu.memory[0xFFFF] = 0x99
+        poke(self.cpu, 0xFFFF, 0x99)
         self.cpu.adc_m()
         self.assertEqual(self.cpu.registers.A, 0x9A)
 
     def test_sub_m(self):
         self.cpu.registers.A = 0x99
         self.cpu.registers.HL = 0xFFFF
-        self.cpu.memory[0xFFFF] = 0x01
+        poke(self.cpu, 0xFFFF, 0x01)
         self.cpu.sub_m()
         self.assertEqual(self.cpu.registers.A, 0x98)
 
@@ -1083,19 +1093,19 @@ class TestIntel8080(unittest.TestCase):
     def test_sbb_m(self):
         self.cpu.registers.A = 0x99
         self.cpu.registers.HL = 0xFFFF
-        self.cpu.memory[0xFFFF] = 0x01
+        poke(self.cpu, 0xFFFF, 0x01)
         self.cpu.sbb_m()
         self.assertEqual(self.cpu.registers.A, 0x98)
 
     def test_xra_m(self):
         self.cpu.registers.A = 0x99
         self.cpu.registers.HL = 0xFFFF
-        self.cpu.memory[0xFFFF] = 0x01
+        poke(self.cpu, 0xFFFF, 0x01)
         self.cpu.xra_m()
         self.assertEqual(self.cpu.registers.A, 0x98)
 
     def test_aci_d8(self):
-        self.cpu.memory[0x0000] = 0x01
+        poke(self.cpu, 0x0000, 0x01)
         self.cpu.registers.A = 0x99
         self.cpu.aci_d8()
         self.assertEqual(self.cpu.registers.A, 0x9A)
@@ -1103,7 +1113,7 @@ class TestIntel8080(unittest.TestCase):
     @unittest.mock.patch("xpire.cpus.cpu.Bus.write")
     def test_out_d8(self, mock_write):
         mock_write.return_value = None
-        self.cpu.memory[0x0000] = 0x01
+        poke(self.cpu, 0x0000, 0x01)
         self.cpu.registers.A = 0x99
         self.cpu.out_d8()
         mock_write.assert_called_once_with(0x01, 0x99)
@@ -1115,13 +1125,13 @@ class TestIntel8080(unittest.TestCase):
         self.assertEqual(self.cpu.PC, 0x1234)
 
     def test_xri_d8(self):
-        self.cpu.memory[0x0000] = 0b00101011
+        poke(self.cpu, 0x0000, 0b00101011)
         self.cpu.registers.A = 0b10101010
         self.cpu.xri_d8()
         self.assertEqual(self.cpu.registers.A, 0b10000001)
 
     def test_ori_d8(self):
-        self.cpu.memory[0x0000] = 0b10101010
+        poke(self.cpu, 0x0000, 0b10101010)
         self.cpu.registers.A = 0b01010101
         self.cpu.ori_d8()
         self.assertEqual(self.cpu.registers.A, 0b11111111)

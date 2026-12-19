@@ -136,9 +136,9 @@ not give the right background colors, and uses this rule, which does.
 ## In xpire
 
 - **Emulated:** the CPU and its timing, the memory map, the color RAM with
-  its mirrors (the CPU writes the four addresses of a cell), the background
-  PROM with its field and its off bit, the interrupts, the shift register
-  and the inputs of player 1.
+  its mirrors (a chip on the memory bus that ignores bits 5 and 6, as the
+  board does), the background PROM with its field and its off bit, the
+  interrupts, the shift register and the inputs of player 1.
 - **Keys:** arrows, `Space`, `C`, `Enter` and `2`.
 - **Sound:** not emulated yet; ports 3 and 5 only keep their values.
 - **Not emulated:** the DIP switches (all off: 3 lives, easy), player 2, the

@@ -4,6 +4,7 @@ Tests for RST, HLT and hardware interrupts (issues #43 and #51).
 
 import unittest
 
+from tests.memory import poke
 from xpire.cpus.intel_8080 import Intel8080
 
 RST_VECTORS = {
@@ -30,7 +31,7 @@ class InterruptTestCase(unittest.TestCase):
         self.cpu.SP = 0x2400
 
     def load(self, *program: int) -> None:
-        self.cpu.memory[0x0100 : 0x0100 + len(program)] = bytes(program)
+        poke(self.cpu, 0x0100, bytes(program))
 
     def stacked_return_address(self) -> int:
         return self.cpu.read_memory_word(self.cpu.SP)
@@ -119,7 +120,7 @@ class TestHalt(InterruptTestCase):
     def test_interrupt_resumes_halted_cpu(self):
         # EI ; HLT ; INR A        and at 0x08: RET
         self.load(EI, HLT, 0x3C)
-        self.cpu.memory[0x08] = RET
+        poke(self.cpu, 0x08, RET)
         self.cpu.execute_instruction()  # EI
         self.cpu.execute_instruction()  # HLT
         self.assertTrue(self.cpu.halted)

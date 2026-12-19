@@ -5,6 +5,7 @@ flags register layout, and program counter wrap-around (issue #53).
 
 import unittest
 
+from tests.memory import peek, poke
 from xpire.cpus.intel_8080 import Intel8080
 
 FLAG_S = 0x80
@@ -69,7 +70,7 @@ class TestLogicalExhaustive(unittest.TestCase):
 
     def memory(self, method):
         def execute(b):
-            self.cpu.memory[0x2000] = b
+            poke(self.cpu, 0x2000, b)
             method()
 
         return execute
@@ -77,7 +78,7 @@ class TestLogicalExhaustive(unittest.TestCase):
     def immediate(self, method):
         def execute(b):
             self.cpu.PC = 0x0101
-            self.cpu.memory[0x0101] = b
+            poke(self.cpu, 0x0101, b)
             method()
 
         return execute
@@ -106,8 +107,8 @@ class TestFlagsRegister(unittest.TestCase):
         for value in range(0x100):
             with self.subTest(flags=f"0x{value:02X}"):
                 cpu.SP = 0x2400
-                cpu.memory[0x2400] = value  # flags byte
-                cpu.memory[0x2401] = 0x12  # accumulator
+                poke(cpu, 0x2400, value)  # flags byte
+                poke(cpu, 0x2401, 0x12)  # accumulator
                 cpu.pop_psw()
 
                 self.assertEqual(cpu.registers.A, 0x12)
@@ -117,13 +118,13 @@ class TestFlagsRegister(unittest.TestCase):
     def test_push_psw_after_pop_psw(self):
         cpu = Intel8080()
         cpu.SP = 0x2400
-        cpu.memory[0x2400] = 0xFF
-        cpu.memory[0x2401] = 0x34
+        poke(cpu, 0x2400, 0xFF)
+        poke(cpu, 0x2401, 0x34)
         cpu.pop_psw()
         cpu.push_psw()
 
-        self.assertEqual(cpu.memory[0x2400], 0xD7)
-        self.assertEqual(cpu.memory[0x2401], 0x34)
+        self.assertEqual(peek(cpu, 0x2400), 0xD7)
+        self.assertEqual(peek(cpu, 0x2401), 0x34)
 
 
 class TestProgramCounterWrap(unittest.TestCase):
@@ -131,7 +132,7 @@ class TestProgramCounterWrap(unittest.TestCase):
     def test_pc_wraps_after_0xffff(self):
         cpu = Intel8080()
         cpu.PC = 0xFFFF
-        cpu.memory[0xFFFF] = 0x00  # NOP
+        poke(cpu, 0xFFFF, 0x00)  # NOP
 
         cpu.execute_instruction()
 
@@ -140,9 +141,9 @@ class TestProgramCounterWrap(unittest.TestCase):
     def test_operand_fetch_wraps(self):
         cpu = Intel8080()
         cpu.PC = 0xFFFE
-        cpu.memory[0xFFFE] = 0xC3  # JMP a16, low byte at 0xFFFF, high at 0x0000
-        cpu.memory[0xFFFF] = 0x34
-        cpu.memory[0x0000] = 0x12
+        poke(cpu, 0xFFFE, 0xC3)  # JMP a16, low byte at 0xFFFF, high at 0x0000
+        poke(cpu, 0xFFFF, 0x34)
+        poke(cpu, 0x0000, 0x12)
 
         cpu.execute_instruction()
 
@@ -152,9 +153,9 @@ class TestProgramCounterWrap(unittest.TestCase):
         cpu = Intel8080()
         cpu.SP = 0x2400
         cpu.PC = 0xFFFD
-        cpu.memory[0xFFFD] = 0xCD  # CALL 0x1234
-        cpu.memory[0xFFFE] = 0x34
-        cpu.memory[0xFFFF] = 0x12
+        poke(cpu, 0xFFFD, 0xCD)  # CALL 0x1234
+        poke(cpu, 0xFFFE, 0x34)
+        poke(cpu, 0xFFFF, 0x12)
 
         cpu.execute_instruction()
 

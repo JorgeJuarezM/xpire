@@ -6,6 +6,7 @@ import pygame
 from xpire.cpus.intel_8080 import Intel8080
 from xpire.devices.bus import Bus
 from xpire.devices.device import Device, P1Controls, Shifter
+from xpire.devices.memory import RAM, ROM, MemoryBus
 from xpire.devices.sound import SOUND_PORT_1, SOUND_PORT_2, SoundBoard
 from xpire.engine import GameScene
 from xpire.exceptions import RomIsADirectory, RomNotFound, RomTooLarge
@@ -16,13 +17,17 @@ SCREEN_LINE_SIZE = 32
 VIDEO_MEMORY_BASE = 0x2400
 BYTES_PER_PIXEL = 3  # RGB
 FRAME_ROW_SIZE = SCREEN_WIDTH * BYTES_PER_PIXEL
-MEMORY_SIZE = 0x10000  # 64 KB address space
 
-# Memory map: 8 KB of ROM (0x0000-0x1FFF) and 8 KB of RAM (0x2000-0x3FFF).
-# Address lines A14 and A15 are not decoded, so 0x4000-0xFFFF mirror
-# 0x0000-0x3FFF.
-ROM_SIZE = 0x2000
-ADDRESS_MASK = 0x3FFF
+# Memory map: 8 KB of ROM (0x0000-0x1FFF) and 8 KB of RAM (0x2000-0x3FFF),
+# on the CPU's memory bus. Address lines A14 and A15 are not decoded, so
+# 0x4000-0xFFFF mirror 0x0000-0x3FFF.
+ROM_START = 0x0000
+ROM_END = 0x1FFF
+ROM_SIZE = ROM_END - ROM_START + 1
+RAM_START = 0x2000
+RAM_END = 0x3FFF
+RAM_SIZE = RAM_END - RAM_START + 1
+NOT_DECODED = 0xC000  # A14 and A15
 
 # Timing of the board. A 19.968 MHz crystal drives the CPU at a tenth of it
 # and the video at a quarter: a line lasts 320 pixel clocks, that is 128 CPU
@@ -54,8 +59,13 @@ class SpaceInvadersScene(GameScene):
     def __init__(self):
         super().__init__()
         self.cpu = self.CPU()
-        self.cpu.address_mask = ADDRESS_MASK
-        self.cpu.rom_size = ROM_SIZE
+        # The board's own memory bus, where only its chips answer (see
+        # map_memory). The video circuit reads the video RAM directly,
+        # without the CPU.
+        self.cpu.memory_bus = MemoryBus()
+        self.rom = ROM(bytes(ROM_SIZE))
+        self.ram = RAM(RAM_SIZE)
+        self.map_memory()
         self.p1_controller = P1Controls()
         self.cpu.bus.add_device(Bus.Address.SHIFTER, Shifter())
         self.cpu.bus.add_device(Bus.Address.P1_CONTROLLER, self.p1_controller)
@@ -80,13 +90,13 @@ class SpaceInvadersScene(GameScene):
 
     def load_rom(self, program_path: str) -> None:
         """
-        Load a ROM at address 0x0000. The rest of the 64 KB address space is
-        filled with zeros.
+        Load a ROM file into the 8 KB ROM at 0x0000; a shorter file is
+        padded with zeros.
 
         Raises:
             RomNotFound: If the file does not exist.
             RomIsADirectory: If the path is a directory.
-            RomTooLarge: If the file is larger than the address space.
+            RomTooLarge: If the file is larger than the ROM.
         """
         if os.path.isdir(program_path):
             raise RomIsADirectory(program_path)
@@ -95,12 +105,18 @@ class SpaceInvadersScene(GameScene):
         except FileNotFoundError as e:
             raise RomNotFound(program_path) from e
 
-        if file_size > MEMORY_SIZE:
-            raise RomTooLarge(program_path, file_size, MEMORY_SIZE)
+        if file_size > ROM_SIZE:
+            raise RomTooLarge(program_path, file_size, ROM_SIZE)
 
         with open(program_path, "rb") as f:
-            self.cpu.memory = bytearray(f.read())
-        self.cpu.memory += bytearray(MEMORY_SIZE - len(self.cpu.memory))
+            self.rom = ROM(f.read().ljust(ROM_SIZE, b"\x00"))
+        self.map_memory()
+
+    def map_memory(self) -> None:
+        """Connect the board's chips to the CPU's memory bus."""
+        bus = self.cpu.memory_bus
+        bus.map(ROM_START, ROM_END, self.rom, mirror=NOT_DECODED)
+        bus.map(RAM_START, RAM_END, self.ram, mirror=NOT_DECODED)
 
     def handle_events(self):
         self.p1_controller.reset()
@@ -145,7 +161,8 @@ class SpaceInvadersScene(GameScene):
         """Draw a screen line from video memory, with the current colors."""
         table = self.pixel_table(self.get_background_color(), self.get_ink_color())
         memory_base = VIDEO_MEMORY_BASE + line * SCREEN_LINE_SIZE
-        video_line = self.cpu.memory[memory_base : memory_base + SCREEN_LINE_SIZE]
+        start = memory_base - RAM_START
+        video_line = self.ram.data[start : start + SCREEN_LINE_SIZE]
         start = line * FRAME_ROW_SIZE
         self.framebuffer[start : start + FRAME_ROW_SIZE] = b"".join(
             map(table.__getitem__, video_line)

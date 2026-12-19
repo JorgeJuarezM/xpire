@@ -8,6 +8,7 @@ every accumulator value, every operand value and both incoming carries.
 
 import unittest
 
+from tests.memory import peek, poke
 from xpire.cpus.intel_8080 import Intel8080
 
 FLAG_S = 0x80
@@ -102,7 +103,7 @@ class TestSubtractionExhaustive(unittest.TestCase):
 
     def memory(self, method):
         def execute(b):
-            self.cpu.memory[0x2000] = b
+            poke(self.cpu, 0x2000, b)
             method()
 
         return execute
@@ -110,7 +111,7 @@ class TestSubtractionExhaustive(unittest.TestCase):
     def immediate(self, method, *args):
         def execute(b):
             self.cpu.PC = 0x0101
-            self.cpu.memory[0x0101] = b
+            poke(self.cpu, 0x0101, b)
             method(*args)
 
         return execute
@@ -191,7 +192,7 @@ class TestIncrementDecrementExhaustive(unittest.TestCase):
         self.cpu.registers.B = value
 
     def set_m(self, value):
-        self.cpu.memory[0x2000] = value
+        poke(self.cpu, 0x2000, value)
 
     def test_inr_register(self):
         self.check(
@@ -203,7 +204,7 @@ class TestIncrementDecrementExhaustive(unittest.TestCase):
 
     def test_inr_memory(self):
         self.check(
-            reference_inr, lambda: self.cpu.memory[0x2000], self.set_m, self.cpu.inr_m
+            reference_inr, lambda: peek(self.cpu, 0x2000), self.set_m, self.cpu.inr_m
         )
 
     def test_dcr_register(self):
@@ -216,5 +217,5 @@ class TestIncrementDecrementExhaustive(unittest.TestCase):
 
     def test_dcr_memory(self):
         self.check(
-            reference_dcr, lambda: self.cpu.memory[0x2000], self.set_m, self.cpu.dcr_m
+            reference_dcr, lambda: peek(self.cpu, 0x2000), self.set_m, self.cpu.dcr_m
         )

@@ -5,6 +5,7 @@ import unittest.mock
 
 import pygame
 
+from tests.memory import MemoryView, peek, poke
 from xpire.devices.sound import SOUND_PORT_1, SOUND_PORT_2
 from xpire.scenes import space_chaser
 from xpire.scenes.color_board import PALETTE
@@ -14,7 +15,6 @@ from xpire.scenes.space_chaser import (
     COLOR_RAM_START,
     FIELD_BIT,
     GREEN,
-    SpaceChaserCPU,
     SpaceChaserScene,
 )
 from xpire.scenes.space_invaders import FRAME_ROW_SIZE, VIDEO_MEMORY_BASE
@@ -27,37 +27,53 @@ def write(path: str, data: bytes) -> None:
 
 class TestSpaceChaserMemory(unittest.TestCase):
     def setUp(self):
-        self.cpu = SpaceChaserScene().cpu
-        self.cpu.memory = bytearray(0x10000)
+        self.scene = SpaceChaserScene()
+        self.cpu = self.scene.cpu
 
-    def test_uses_its_cpu_with_the_whole_address_space(self):
-        self.assertIsInstance(self.cpu, SpaceChaserCPU)
-        self.assertEqual(self.cpu.address_mask, 0xFFFF)
+    def test_memory_map_decodes_all_address_lines(self):
+        bus = self.cpu.memory_bus
+        scene = self.scene
+        for address, device, offset in (
+            (0x0000, scene.rom, 0x0000),
+            (0x2400, scene.ram, 0x0400),
+            (0x4000, scene.upper_rom, 0x0000),
+            (0xC447, scene.color_ram, 0x0447),
+            (0x6000, bus.unmapped, 0),
+            (0x8000, bus.unmapped, 0),
+            (0xE000, bus.unmapped, 0),
+        ):
+            self.assertEqual(bus.device_at(address), (device, offset), hex(address))
 
     def test_rom_and_unmapped_addresses_ignore_writes(self):
+        before = MemoryView(self.cpu)[:]
         for address in (0x0000, 0x1FFF, 0x4000, 0x5FFF, 0x6000, 0xBFFF, 0xE000):
             self.cpu.write_memory_byte(address, 0xAA)
-        self.assertEqual(self.cpu.memory, bytearray(0x10000))
+        self.assertEqual(MemoryView(self.cpu)[:], before)
+        self.assertEqual(before, bytes(0x10000))
 
     def test_ram(self):
         self.cpu.write_memory_byte(0x2000, 0x1AA)  # masked to a byte
         self.cpu.write_memory_byte(0x3FFF, 0x55)
-        self.assertEqual(self.cpu.memory[0x2000], 0xAA)
-        self.assertEqual(self.cpu.memory[0x3FFF], 0x55)
+        self.assertEqual(peek(self.cpu, 0x2000), 0xAA)
+        self.assertEqual(peek(self.cpu, 0x3FFF), 0x55)
 
     def test_color_ram_cells_have_four_mirrors(self):
         # Bits 5 and 6 of the offset are not decoded.
         self.cpu.write_memory_byte(0xC000 + 0x0447, 0x05)
 
         for mirror in (0x0407, 0x0427, 0x0447, 0x0467):
-            self.assertEqual(self.cpu.memory[0xC000 + mirror], 0x05, hex(mirror))
-        self.assertEqual(self.cpu.memory[0xC000 + 0x0487], 0x00)  # next cell
-        self.assertEqual(self.cpu.memory[0xC000 + 0x0406], 0x00)
+            self.assertEqual(peek(self.cpu, 0xC000 + mirror), 0x05, hex(mirror))
+        self.assertEqual(peek(self.cpu, 0xC000 + 0x0487), 0x00)  # next cell
+        self.assertEqual(peek(self.cpu, 0xC000 + 0x0406), 0x00)
+
+    def test_color_ram_keeps_eight_bits(self):
+        self.cpu.write_memory_byte(0xC000, 0x1AB)
+        self.assertEqual(self.scene.color_ram.cells[0], 0xAB)
 
     def test_the_last_color_ram_cell(self):
         self.cpu.write_memory_byte(0xDFFF, 0x03)
-        self.assertEqual(self.cpu.memory[0xDF9F], 0x03)
-        self.assertEqual(self.cpu.memory[0xDFFF], 0x03)
+        self.assertEqual(peek(self.cpu, 0xDF9F), 0x03)
+        self.assertEqual(peek(self.cpu, 0xDFFF), 0x03)
 
 
 class TestSpaceChaserLoad(unittest.TestCase):
@@ -80,7 +96,7 @@ class TestSpaceChaserLoad(unittest.TestCase):
 
                 self.scene.load_rom(self.directory.name)
 
-                memory = self.scene.cpu.memory
+                memory = MemoryView(self.scene.cpu)
                 self.assertEqual(memory[0x0000], 1)
                 self.assertEqual(memory[0x1FFF], len(lower))
                 self.assertEqual(memory[0x4000], len(lower) + 1)
@@ -142,7 +158,6 @@ class TestSpaceChaserPorts(unittest.TestCase):
 class TestSpaceChaserVideo(unittest.TestCase):
     def setUp(self):
         self.scene = SpaceChaserScene()
-        self.scene.cpu.memory = bytearray(0x10000)
         prom = bytearray(0x400)
         prom[(0x400 >> 8) * 32 + 1] = 0x0C  # row of line 0, second block: field
         self.scene.color_maps = (bytes(prom), bytes(prom))
@@ -152,8 +167,7 @@ class TestSpaceChaserVideo(unittest.TestCase):
         return tuple(self.scene.framebuffer[start : start + 3])
 
     def test_ink_from_color_ram_on_a_blue_background(self):
-        memory = self.scene.cpu.memory
-        memory[VIDEO_MEMORY_BASE] = 0x01  # leftmost pixel of line 0
+        poke(self.scene.cpu, VIDEO_MEMORY_BASE, 0x01)  # leftmost pixel of line 0
         self.scene.cpu.write_memory_byte(COLOR_RAM_START + 0x400, 0x06)  # 2+4: cyan
 
         self.scene.draw_line(0)
@@ -162,9 +176,8 @@ class TestSpaceChaserVideo(unittest.TestCase):
         self.assertEqual(self.pixel(0, 1), PALETTE[BLUE])
 
     def test_a_color_covers_four_lines(self):
-        memory = self.scene.cpu.memory
         for line in range(5):
-            memory[VIDEO_MEMORY_BASE + line * 32] = 0x01
+            poke(self.scene.cpu, VIDEO_MEMORY_BASE + line * 32, 0x01)
         self.scene.cpu.write_memory_byte(COLOR_RAM_START + 0x400, 0x01)  # red
 
         for line in range(5):

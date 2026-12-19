@@ -4,6 +4,7 @@ Tests for the debugger core.
 
 import unittest
 
+from tests.memory import poke
 from tests.test_debugger.base import make_scene
 from xpire.debugger.core import MEMORY_ROWS, STACK_WORDS, Debugger, Reason
 
@@ -160,7 +161,7 @@ class TestSnapshot(unittest.TestCase):
 
     def test_stack_reads_words_from_sp(self):
         self.cpu.SP = 0x23FC
-        self.cpu.memory[0x23FC:0x2400] = bytes([0xDA, 0x0A, 0x34, 0x12])
+        poke(self.cpu, 0x23FC, bytes([0xDA, 0x0A, 0x34, 0x12]))
         stack = self.debugger.stack()
 
         self.assertEqual(len(stack), STACK_WORDS)
@@ -168,7 +169,7 @@ class TestSnapshot(unittest.TestCase):
         self.assertEqual(stack[1], {"address": 0x23FE, "value": 0x1234})
 
     def test_memory_rows_with_text(self):
-        self.cpu.memory[0x2400:0x2403] = b"HI\x00"
+        poke(self.cpu, 0x2400, b"HI\x00")
         self.debugger.set_memory_start(0x2405)
         memory = self.debugger.memory()
 
@@ -181,7 +182,7 @@ class TestSnapshot(unittest.TestCase):
         self.assertEqual(memory["rows"][1]["address"], 0x2410)
 
     def test_memory_follows_the_machine_mirror(self):
-        self.cpu.memory[0x2000] = 0x7E
+        poke(self.cpu, 0x2000, 0x7E)
         self.assertTrue(
             self.debugger.memory(0x6000)["rows"][0]["bytes"].startswith("7E")
         )
