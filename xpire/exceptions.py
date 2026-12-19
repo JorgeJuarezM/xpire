@@ -46,6 +46,13 @@ class InvalidWriteAddress(XpireError):
         super().__init__(message)
 
 
+class InvalidMemoryMap(XpireError):
+    """
+    Raised when a machine maps a memory device on addresses that the memory
+    bus cannot decode.
+    """
+
+
 class UnknownOpcode(XpireError):
     """
     Raised when the CPU fetches an opcode that has no registered handler.
