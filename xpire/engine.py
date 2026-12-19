@@ -62,7 +62,7 @@ class FramePacer:
 
 class GameManager:
 
-    def __init__(self, scene: GameScene, debug: bool = False):
+    def __init__(self, scene: GameScene, debug: bool = False, title: str = "xpire"):
         pygame.init()
         pygame.font.init()
 
@@ -72,6 +72,7 @@ class GameManager:
         self.clock = pygame.time.Clock()  # measures the fps (debug info)
         self.pacer = FramePacer(getattr(scene, "FRAME_RATE", GameScene.FRAME_RATE))
         self.screen = pygame.display.set_mode(self.screen_size)
+        pygame.display.set_caption(title)
         self.debug_font = None  # created on first use, then reused
         self.debug_session = None
         if debug:
