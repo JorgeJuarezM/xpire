@@ -19,59 +19,53 @@ from xpire.devices.sound import Sounds  # noqa: E402
 
 class TestSynthesize(unittest.TestCase):
 
-    def test_every_sound_is_generated_within_range(self):
-        for name in Sounds.ALL:
-            with self.subTest(sound=name):
-                samples = audio.synthesize(name, 8000)
-                self.assertGreater(len(samples), 0)
-                self.assertTrue(all(-1.5 <= s <= 1.5 for s in samples))
-                self.assertGreater(max(abs(s) for s in samples), 0.1)
-
-    def test_duration_follows_the_sample_rate(self):
-        self.assertEqual(len(audio.synthesize(Sounds.SHOT, 10000)), 2200)
-        self.assertEqual(len(audio.synthesize(Sounds.FLEET_1, 10000)), 800)
-
-    def test_noise_is_the_same_on_every_run(self):
-        self.assertEqual(
-            audio.synthesize(Sounds.UFO_HIT, 8000),
-            audio.synthesize(Sounds.UFO_HIT, 8000),
-        )
+    def test_the_saucer_is_generated_within_range(self):
+        samples = audio.synthesize(Sounds.UFO, 8000)
+        self.assertEqual(len(samples), 4000)  # half a second
+        self.assertTrue(all(-1 <= s <= 1 for s in samples))
+        self.assertGreater(max(samples), 0.1)
 
     def test_ufo_loop_ends_near_where_it_starts(self):
         samples = audio.synthesize(Sounds.UFO, 22050)
         self.assertAlmostEqual(samples[0], 0.0, places=6)
         self.assertLess(abs(samples[-1] - samples[0]), 0.1)
 
-    def test_unknown_sound(self):
-        with self.assertRaises(ValueError):
-            audio.synthesize("nope", 8000)
+    def test_the_circuits_make_the_other_effects(self):
+        for name in (Sounds.SHOT, Sounds.FLEET_1, "nope"):
+            with self.assertRaises(ValueError):
+                audio.synthesize(name, 8000)
 
 
 class TestEffectVoices(unittest.TestCase):
     def setUp(self):
         self.voices = audio.EffectVoices(rate=8000)
-        self.shot = self.voices.sounds[Sounds.SHOT]
         self.ufo = self.voices.sounds[Sounds.UFO]
 
-    def test_every_effect_is_ready(self):
-        self.assertEqual(set(self.voices.sounds), set(Sounds.ALL))
+    def test_only_the_saucer_is_imitated(self):
+        self.assertEqual(set(self.voices.sounds), {Sounds.UFO})
+        self.voices.play(Sounds.SHOT)  # its circuit makes it
+        self.voices.set_looping(Sounds.FLEET_1, True)
+        self.assertEqual(self.voices.render(100), [])
+
+    def test_at_half_volume(self):
+        full = audio.synthesize(Sounds.UFO, 8000)
+        self.assertEqual(self.ufo, [v * 0.5 for v in full])
 
     def test_silent_when_nothing_sounds(self):
         self.assertEqual(self.voices.render(100), [])
 
-    def test_an_effect_plays_once_from_its_start(self):
-        self.voices.play(Sounds.SHOT)
-        self.assertEqual(self.voices.render(10), self.shot[:10])
-        self.assertEqual(self.voices.render(10), self.shot[10:20])
-        rest = self.voices.render(len(self.shot))
-        self.assertEqual(rest[: len(self.shot) - 20], self.shot[20:])
-        self.assertEqual(rest[len(self.shot) - 20 :], [0.0] * 20)
+    def test_a_one_shot_plays_once_from_its_start(self):
+        self.voices.play(Sounds.UFO)
+        self.assertEqual(self.voices.render(10), self.ufo[:10])
+        rest = self.voices.render(len(self.ufo))
+        self.assertEqual(rest[: len(self.ufo) - 10], self.ufo[10:])
+        self.assertEqual(rest[len(self.ufo) - 10 :], [0.0] * 10)
         self.assertEqual(self.voices.render(10), [])  # finished
 
-    def test_effects_are_mixed(self):
-        self.voices.play(Sounds.SHOT)
-        self.voices.play(Sounds.SHOT)
-        self.assertEqual(self.voices.render(5), [2 * s for s in self.shot[:5]])
+    def test_voices_are_mixed(self):
+        self.voices.play(Sounds.UFO)
+        self.voices.play(Sounds.UFO)
+        self.assertEqual(self.voices.render(5), [2 * s for s in self.ufo[:5]])
 
     def test_a_looping_effect_wraps_until_stopped(self):
         self.voices.set_looping(Sounds.UFO, True)
@@ -174,7 +168,7 @@ class TestAttachSound(unittest.TestCase):
         stream.assert_called_once_with(self.scene.speaker.rate)
         voices = self.scene.sound_board.player
         self.assertIsInstance(voices, audio.EffectVoices)
-        self.assertEqual(self.scene.speaker.sources, [voices])
+        self.assertIs(self.scene.speaker.sources[-1], voices)
         self.assertIs(self.scene.speaker.output, stream.return_value)
 
     def test_without_a_sound_card_it_stays_silent(self):

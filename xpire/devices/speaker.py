@@ -10,8 +10,9 @@ change takes effect at the sample of its tick, and at the end of each frame
 it hands the frame's samples to its output (``flush``).
 
 What makes the sound are its sources: anything with
-``render(count) -> List[float]``, the next ``count`` samples between -1.0
-and 1.0. A source that is silent can return an empty list.
+``render(count) -> List[float]``, the next ``count`` samples as fractions
+of full scale (between -1.0 and 1.0). A source that is silent can return
+an empty list.
 
 Without an output the speaker renders nothing, at no cost: the emulation
 runs the same.
@@ -28,9 +29,6 @@ from xpire.devices.scheduler import Scheduler
 # sample), and holds their sounds: their noise is clocked at 7.5 kHz.
 SAMPLE_RATE = 24_000
 MAX_LEVEL = 32767  # 16-bit signed samples
-# The mix is scaled by this before it is clipped to 16 bits, so that a few
-# effects at once do not saturate.
-VOLUME = 0.5
 
 
 class Source(Protocol):
@@ -69,7 +67,7 @@ class Speaker:
             samples = source.render(count)
             if samples:
                 mix = [a + b for a, b in zip(mix, samples)]
-        scale = VOLUME * MAX_LEVEL
+        scale = MAX_LEVEL
         self._pcm.extend(
             int(max(-MAX_LEVEL, min(MAX_LEVEL, sample * scale))) for sample in mix
         )

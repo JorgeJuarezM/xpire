@@ -225,6 +225,13 @@ program that hangs restarts by itself.
   3 or 5 changes an effect, the speaker renders the sound up to that tick, so
   each effect starts at the sample of its write. At the end of each frame
   the frame's samples go to the sound card as one continuous stream
-  (`xpire/audio.py`, `AudioStream`). The effects themselves are still
-  waveforms generated at start-up, not the board's circuits.
+  (`xpire/audio.py`, `AudioStream`).
+- The effects come from the board's circuits (`xpire/devices/invaders_audio.py`,
+  `InvadersAudio`), built from blocks with the values of the schematic's
+  components (`xpire/devices/discrete.py`), as MAME's discrete sound system
+  models them: the noise generator, the missile, the explosion, the invader
+  hit, the bonus base, the fleet's four notes, the saucer hit and the
+  mixer. An effect that is off and has settled is not computed. The flying
+  saucer comes from an SN76477 chip, not emulated yet: until then it is an
+  imitation generated at start-up.
 - The watchdog is not emulated: writes to port 6 are ignored.
