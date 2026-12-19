@@ -7,7 +7,11 @@ plays for as long as its bit stays set. Bit 5 of port 3 enables the
 amplifier: while it is clear (for example in attract mode) nothing sounds.
 
 The board only decides which effect to start or stop; a player (see
-xpire.audio.SoundPlayer) makes the sound. Without a player it is silent.
+xpire.audio.EffectVoices) makes the sound. Without a player it is silent.
+
+The effects start at the moment the program writes to the port, on the
+board's timeline: before anything changes, the speaker renders the sound up
+to that tick (see xpire.devices.speaker).
 """
 
 from typing import Optional, Protocol
@@ -73,9 +77,10 @@ class Player(Protocol):
 
 
 class SoundBoard(Device):
-    def __init__(self, player: Optional[Player] = None):
+    def __init__(self, player: Optional[Player] = None, speaker=None):
         super().__init__()
         self.player = player
+        self.speaker = speaker  # a xpire.devices.speaker.Speaker
         self.port_1 = 0x00
         self.port_2 = 0x00
         self.ufo_playing = False
@@ -85,6 +90,8 @@ class SoundBoard(Device):
         return bool(self.port_1 & AMP_ENABLE_BIT)
 
     def write(self, value: int, port: Optional[int] = None):
+        if self.speaker is not None:
+            self.speaker.update()  # the sound so far, before it changes
         if port == SOUND_PORT_1:
             rising = value & ~self.port_1
             self.port_1 = value

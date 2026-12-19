@@ -28,7 +28,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 import pygame  # noqa: E402
 
-from xpire.audio import SoundPlayer  # noqa: E402
+from xpire.audio import attach_sound  # noqa: E402
 from xpire.scenes.space_invaders import (  # noqa: E402
     SCREEN_HEIGHT,
     SCREEN_LINE_SIZE,
@@ -200,7 +200,7 @@ def main(argv=None) -> int:
     scene = BotScene()
     scene.load_rom(args.rom)
     if not args.headless and not args.no_sound:
-        scene.sound_board.player = SoundPlayer()
+        attach_sound(scene)
     clock = pygame.time.Clock()
     screen = None
     if not args.headless:

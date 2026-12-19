@@ -220,4 +220,11 @@ program that hangs restarts by itself.
   (`xpire/scenes/space_invaders.py`, `map_memory`): the ROM ignores A15,
   the RAM ignores A14 and A15, and the empty second ROM area reads as 0.
   Writes to the ROM and to the empty area are lost.
+- The sound is rendered on the board's timeline (`xpire/devices/speaker.py`,
+  `Speaker`), at 24 kHz, 832 master ticks per sample: before a write to port
+  3 or 5 changes an effect, the speaker renders the sound up to that tick, so
+  each effect starts at the sample of its write. At the end of each frame
+  the frame's samples go to the sound card as one continuous stream
+  (`xpire/audio.py`, `AudioStream`). The effects themselves are still
+  waveforms generated at start-up, not the board's circuits.
 - The watchdog is not emulated: writes to port 6 are ignored.
