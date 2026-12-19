@@ -83,6 +83,7 @@ class GameManager:
         debug: bool = False,
         title: str = "xpire",
         fullscreen: bool = False,
+        scale: int = 1,
     ):
         pygame.init()
         pygame.font.init()
@@ -90,7 +91,8 @@ class GameManager:
         self.scene = scene
         self.clock = pygame.time.Clock()  # measures the fps (debug info)
         self.pacer = FramePacer(getattr(scene, "FRAME_RATE", GameScene.FRAME_RATE))
-        self.window_size = self.first_window_size()
+        width, height = self.first_window_size()
+        self.window_size = (width * scale, height * scale)
         self.fullscreen = fullscreen
         self.screen = self.set_mode()
         pygame.display.set_caption(title)

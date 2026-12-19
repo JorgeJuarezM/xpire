@@ -79,9 +79,19 @@ class TestGames(unittest.TestCase):
         command = run_command(found)
         self.assertEqual(command[:3], [sys.executable, "-m", "xpire"])
         self.assertEqual(
-            command[3:], ["run", "--machine", "OZMAWARS", "--sound", "ROMS/ozmawars"]
+            command[3:],
+            [
+                "run",
+                "--machine",
+                "OZMAWARS",
+                "--sound",
+                "--scale",
+                "1",
+                "ROMS/ozmawars",
+            ],
         )
-        quiet = run_command(found, sound=False, debug=True, fullscreen=True)
+        quiet = run_command(found, sound=False, debug=True, fullscreen=True, scale=4)
         self.assertEqual(
-            quiet[-4:], ["--no-sound", "--debug", "--fullscreen", "ROMS/ozmawars"]
+            quiet[-6:],
+            ["--no-sound", "--debug", "--fullscreen", "--scale", "4", "ROMS/ozmawars"],
         )
