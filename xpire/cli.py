@@ -20,6 +20,7 @@ from xpire.exceptions import XpireError  # noqa: E402
 from xpire.scenes.lunar_rescue import LunarRescueScene  # noqa: E402
 from xpire.scenes.ozma_wars import OzmaWarsScene  # noqa: E402
 from xpire.scenes.solar_fight import SolarFightScene  # noqa: E402
+from xpire.scenes.space_chaser import SpaceChaserScene  # noqa: E402
 from xpire.scenes.space_invaders import SpaceInvadersScene  # noqa: E402
 from xpire.scenes.space_phantoms import SpacePhantomsScene  # noqa: E402
 from xpire.scenes.xpire import XpireScene  # noqa: E402
@@ -58,6 +59,12 @@ MACHINES = {
     "SOLFIGHT": MachineInfo(
         SolarFightScene,
         "Solar Fight: a bootleg of Ozma Wars, black and white. "
+        "FILE may be the directory of the ROM chips.",
+    ),
+    "SCHASER": MachineInfo(
+        SpaceChaserScene,
+        "Taito Space Chaser: Space Invaders hardware with 2 KB more ROM at "
+        "0x4000, color RAM and a background PROM. No sound yet. "
         "FILE may be the directory of the ROM chips.",
     ),
 }

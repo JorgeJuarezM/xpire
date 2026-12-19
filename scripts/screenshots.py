@@ -33,7 +33,21 @@ GAMES = (
     ("lrescue", "LRESCUE", "lrescue", {"attract": 900, "game": 2000}),
     ("spaceph", "SPACEPH", "spaceph", {"attract": 700, "game": 2000}),
     ("solfight", "SOLFIGHT", "solfight", {"attract": 700, "game": 2000}),
+    ("schaser", "SCHASER", "schaser", {"attract": 300, "game": 1500}),
 )
+
+# Machines whose controls are not on the bits of Space Invaders: the bit of
+# each of its buttons.
+BUTTON_BITS = {
+    "SCHASER": {COIN: 0x80, START: 0x40, FIRE: 0x10, LEFT: 0x02, RIGHT: 0x08},
+}
+
+
+def translate(machine: str, value: int) -> int:
+    bits = BUTTON_BITS.get(machine)
+    if bits is None:
+        return value
+    return sum(bit for button, bit in bits.items() if value & button)
 
 
 def buttons(frame: int) -> int:
@@ -51,9 +65,12 @@ def capture(machine: str, rom: str, shots: dict) -> dict:
     scene.load_rom(rom)
     frame = 0
 
+    # Space Chaser reads its controls from its own port (scene.controls).
+    controls = getattr(scene, "controls", None) or scene.p1_controller
+
     def handle_events() -> None:
-        scene.p1_controller.reset()
-        scene.p1_controller.write(buttons(frame))
+        controls.reset()
+        controls.write(translate(machine, buttons(frame)))
 
     scene.handle_events = handle_events
     images = {}
