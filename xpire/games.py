@@ -111,6 +111,7 @@ def run_command(
     debug: bool = False,
     fullscreen: bool = False,
     scale: int = 1,
+    scanlines: bool = False,
 ) -> List[str]:
     """The command that runs a game in its own process."""
     command = [sys.executable, "-m", "xpire", "run", "--machine", found.game.machine]
@@ -119,6 +120,8 @@ def run_command(
         command.append("--debug")
     if fullscreen:
         command.append("--fullscreen")
+    if scanlines:
+        command.append("--scanlines")
     command += ["--scale", str(scale)]
     command.append(found.path)
     return command

@@ -55,6 +55,7 @@ class Frontend:
         self.sound = tk.BooleanVar(value=True)
         self.debug = tk.BooleanVar(value=False)
         self.fullscreen = tk.BooleanVar(value=False)
+        self.scanlines = tk.BooleanVar(value=False)
         self.settings = settings.load()
         self.scale = tk.StringVar(value=f"x{self.settings['scale']}")
 
@@ -172,6 +173,7 @@ class Frontend:
         scale.bind("<<ComboboxSelected>>", lambda event: self.save_scale())
         self._check(controls, "Sound", self.sound).pack(side="left", padx=8)
         self._check(controls, "Full screen", self.fullscreen).pack(side="left")
+        self._check(controls, "Scanlines", self.scanlines).pack(side="left", padx=8)
         self._check(controls, "Debugger", self.debug).pack(side="left", padx=8)
 
         body = tk.Frame(root, bg=BACKGROUND)
@@ -272,6 +274,7 @@ class Frontend:
                 debug=self.debug.get(),
                 fullscreen=self.fullscreen.get(),
                 scale=self.settings["scale"],
+                scanlines=self.scanlines.get(),
             ),
             stdout=subprocess.DEVNULL,
             stderr=self.errors,

@@ -129,6 +129,8 @@ class SpaceInvadersScene(GameScene):
     # CPU class of the machine; a subclass may change its memory map.
     CPU = Intel8080
     FRAME_RATE = FRAME_RATE
+    # The monitor is rotated: the beam's lines are vertical on screen.
+    LINES_ARE_VERTICAL = True
 
     def __init__(self):
         super().__init__()

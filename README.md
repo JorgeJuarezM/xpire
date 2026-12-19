@@ -50,6 +50,7 @@ Like the debugger, the frontend uses Tk and needs Tk 8.6 or newer (see
 | `←` / `→`      | move                            |
 | `Space`        | fire                            |
 | `D`            | open the [debugger](#debugger)  |
+| `S`            | scanlines on / off              |
 | `F` / `F11`    | full screen on / off            |
 | `Esc`          | leave full screen               |
 
@@ -61,6 +62,12 @@ and its color changes every 16 rows through the 8 colors of a TV's color
 bars: all the stripes have the same width, and each row always has the
 same color. The order of the colors is chosen at random when the game
 loads, so it changes from one run to the next.
+
+With `--scanlines` (or the `Scanlines` option of the frontend, or `S` while
+playing) a thin dark gap separates the lines of the beam, as on a CRT: a
+third of a line's thickness in the window, so every line of the game is
+still seen, however large the window. Lines too thin for a gap darken one
+in two instead. The monitor is rotated, so the lines are vertical.
 
 The window opens at the real size of that canvas, one pixel per pixel of the
 board (or `--scale` times it), and it can be resized: the canvas takes the
