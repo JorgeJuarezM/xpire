@@ -1,6 +1,5 @@
 import os
-import random
-from typing import Callable, Optional, Tuple
+from typing import Callable, Optional
 
 import pygame
 
@@ -11,6 +10,7 @@ from xpire.devices.device import Device, P1Controls, Shifter
 from xpire.devices.interrupt import InterruptFlipFlop
 from xpire.devices.memory import RAM, ROM, MemoryBus
 from xpire.devices.scheduler import Scheduler
+from xpire.devices.screen import Screen
 from xpire.devices.sound import SOUND_PORT_1, SOUND_PORT_2, SoundBoard
 from xpire.devices.sync_chain import CounterChain, SyncChain
 from xpire.engine import GameScene
@@ -23,30 +23,6 @@ VIDEO_MEMORY_BASE = 0x2400
 BYTES_PER_PIXEL = 3  # RGB
 FRAME_ROW_SIZE = SCREEN_WIDTH * BYTES_PER_PIXEL
 
-# The border around the game, which makes the canvas as wide as the screen
-# of the computer it runs on (see set_display_aspect). The beam goes over
-# each row of the canvas at the same moment of every frame, and the border
-# changes color every BORDER_LINES rows it goes over: all the stripes have
-# the same width, and each row has always the same color.
-# The colors are a TV's color bars (EBU and SMPTE, at 75%). Each run of the
-# game shuffles them once, when it loads (see border_palette).
-BORDER_COLORS = (
-    (0xBF, 0xBF, 0xBF),  # white
-    (0xBF, 0xBF, 0x00),  # yellow
-    (0x00, 0xBF, 0xBF),  # cyan
-    (0x00, 0xBF, 0x00),  # green
-    (0xBF, 0x00, 0xBF),  # magenta
-    (0xBF, 0x00, 0x00),  # red
-    (0x00, 0x00, 0xBF),  # blue
-    (0x00, 0x00, 0x00),  # black
-)
-BORDER_LINES = 16
-# A frame between the border and the game, so that the game's own canvas
-# stands out whatever the colors next to it: FRAME_SIZE pixels of gray, a
-# color none of the bars has. It is drawn on the border, next to the game,
-# so it does not change the size of the canvas.
-FRAME_SIZE = 2
-FRAME_COLOR = (0x80, 0x80, 0x80)
 
 # Memory map: 8 KB of ROM (0x0000-0x1FFF) and 8 KB of RAM (0x2000-0x3FFF),
 # on the CPU's memory bus, decoded as MAME's main_map
@@ -70,16 +46,6 @@ RAM_MIRROR = 0xC000  # A14 and A15
 MASTER_CLOCK = Oscillator(19_968_000)
 CPU_CLOCK = ClockDivider(MASTER_CLOCK, 10)
 PIXEL_CLOCK = ClockDivider(MASTER_CLOCK, 4)
-
-
-def even(size: float) -> int:
-    """The nearest even number to size."""
-    return 2 * round(size / 2)
-
-
-def border_color_of(row: int) -> int:
-    """The border color of a row of the canvas: its index in the palette."""
-    return row // BORDER_LINES % len(BORDER_COLORS)
 
 
 def sync_chain() -> SyncChain:
@@ -129,8 +95,6 @@ class SpaceInvadersScene(GameScene):
     # CPU class of the machine; a subclass may change its memory map.
     CPU = Intel8080
     FRAME_RATE = FRAME_RATE
-    # The monitor is rotated: the beam's lines are vertical on screen.
-    LINES_ARE_VERTICAL = True
 
     def __init__(self):
         super().__init__()
@@ -154,10 +118,14 @@ class SpaceInvadersScene(GameScene):
         self.cpu.bus.write_mapping[SOUND_PORT_1] = Bus.Address.SOUND
         self.cpu.bus.write_mapping[SOUND_PORT_2] = Bus.Address.SOUND
         self._pixel_tables = {}
-        # The border's colors for this run, in a random order (see
-        # BORDER_COLORS).
-        self.border_palette = random.sample(BORDER_COLORS, len(BORDER_COLORS))
-        self.set_display_aspect(None)
+        # The monitor, a separate unit of the cabinet, mounted rotated: the
+        # video circuit sends it each line as the beam draws it.
+        self.screen = Screen(
+            SCREEN_WIDTH,
+            SCREEN_HEIGHT,
+            LINES_PER_FRAME - SCREEN_HEIGHT,
+            rotated=True,
+        )
         self.frame_count = 0
         # True from the first instruction of a frame until it completes.
         self.frame_in_progress = False
@@ -185,77 +153,6 @@ class SpaceInvadersScene(GameScene):
         )
         self.frame_end = self.frame_ticks
         self.sync_chain.start(self.scheduler, self.pixel_period)
-
-    def set_display_aspect(self, aspect: Optional[Tuple[int, int]]) -> None:
-        """
-        Size the canvas for a display of ``aspect`` (width, height): a border
-        around the game makes it as wide, in proportion, as the display, and
-        a frame is drawn on the border, next to the game. With None the
-        canvas is only the game.
-
-        The canvas is kept as the beam draws it, before the picture is
-        rotated (see get_frame): its rows are the lines, and the border adds
-        pixels to each line and lines before and after the game's.
-        """
-        line_length, lines = SCREEN_WIDTH, SCREEN_HEIGHT
-        if aspect is not None:
-            width, height = aspect
-            # The rotated canvas is `lines` wide and `line_length` high. Its
-            # sizes are kept even, as the game's, so that the border has the
-            # same size on both sides and the game is centered.
-            if width * SCREEN_WIDTH >= height * SCREEN_HEIGHT:
-                lines = max(SCREEN_HEIGHT, even(SCREEN_WIDTH * width / height))
-            else:
-                line_length = max(SCREEN_WIDTH, even(SCREEN_HEIGHT * height / width))
-        self.canvas_size = (line_length, lines)
-        self.row_size = line_length * BYTES_PER_PIXEL
-        game_start = (line_length - SCREEN_WIDTH) // 2
-        self.game_offset = game_start * BYTES_PER_PIXEL
-        top = (lines - SCREEN_HEIGHT) // 2
-        self.first_game_row = top
-        bottom = top + SCREEN_HEIGHT
-        # Rows with no game line, in the order the beam reaches them during
-        # VBLANK: after the last game line, then before the first. The
-        # nearest to the game are the frame's, as many as the border has.
-        self.border_rows = list(range(bottom, lines)) + list(range(top))
-        self.frame_rows = set(range(max(0, top - FRAME_SIZE), top)) | set(
-            range(bottom, min(lines, bottom + FRAME_SIZE))
-        )
-        self.has_border = aspect is not None
-        # Each row as the beam draws it, in each color of the border: the
-        # border, and over it the frame across the game, as far as the
-        # border reaches (the game's pixels go over the frame later, leaving
-        # its ends).
-        frame = min(FRAME_SIZE, game_start)
-        frame_pixels = bytes(FRAME_COLOR) * (SCREEN_WIDTH + 2 * frame)
-        frame_start = (game_start - frame) * BYTES_PER_PIXEL
-        self._border_lines = []
-        self._framed_lines = []
-        for color in self.border_palette:
-            row = bytearray(bytes(color) * line_length)
-            self._border_lines.append(bytes(row))
-            row[frame_start : frame_start + len(frame_pixels)] = frame_pixels
-            self._framed_lines.append(bytes(row))
-        # RGB framebuffer shared with self.surface: writing a line of bytes
-        # updates the surface without per-pixel calls.
-        self.framebuffer = bytearray(lines * self.row_size)
-        self.surface = pygame.image.frombuffer(
-            self.framebuffer, (line_length, lines), "RGB"
-        )
-        if self.has_border:
-            self.draw_canvas()
-
-    def draw_canvas(self) -> None:
-        """
-        Draw the whole canvas at once, as the beam would over a frame: each
-        row has always the same border color, and the game's lines come
-        from video memory as it is now. Used when the canvas changes size,
-        so that it does not stay black until the beam goes over it.
-        """
-        for line in range(SCREEN_HEIGHT):
-            self.draw_line(line)
-        for blank_line in range(LINES_PER_FRAME - SCREEN_HEIGHT):
-            self.draw_border_rows(blank_line)
 
     @property
     def line(self) -> int:
@@ -311,12 +208,20 @@ class SpaceInvadersScene(GameScene):
         self.int_flip_flop.clock(interrupt_clock(vertical.counter, vertical.blank))
 
     def _hblank_begins(self, time: int) -> None:
-        """The beam has drawn the visible part of a line."""
+        """
+        The beam has drawn the visible part of a line: the video circuit
+        sends its pixels to the monitor. In the vertical blank there are
+        none, but the monitor still sees the line go by.
+        """
         line = self.sync_chain.line
         if line < SCREEN_HEIGHT:
             self.draw_line(line)
-        elif self.has_border:
-            self.draw_border_rows(line - SCREEN_HEIGHT)
+        else:
+            self.screen.blank_line(line - SCREEN_HEIGHT)
+
+    def draw_line(self, line):
+        """Send a screen line from video memory to the monitor."""
+        self.screen.draw_line(line, self.line_pixels(line))
 
     def acknowledge_interrupt(self) -> int:
         """
@@ -345,39 +250,6 @@ class SpaceInvadersScene(GameScene):
             self._pixel_tables[key] = table
         return table
 
-    def draw_line(self, line):
-        """
-        Draw a screen line on the canvas: first the whole row in its border
-        color with the frame, then the game's pixels over it.
-        """
-        row = self.first_game_row + line
-        start = row * self.row_size
-        framebuffer = self.framebuffer
-        if self.has_border:
-            framebuffer[start : start + self.row_size] = self._framed_lines[
-                border_color_of(row)
-            ]
-        start += self.game_offset
-        framebuffer[start : start + FRAME_ROW_SIZE] = self.line_pixels(line)
-
-    def draw_border_rows(self, blank_line: int) -> None:
-        """
-        Draw the share of the border rows (the canvas rows with no game
-        line) that falls to a line of the vertical blank, each in its
-        border color.
-        """
-        rows = self.border_rows
-        blank_lines = LINES_PER_FRAME - SCREEN_HEIGHT
-        first = blank_line * len(rows) // blank_lines
-        last = (blank_line + 1) * len(rows) // blank_lines
-        frame_rows = self.frame_rows
-        size = self.row_size
-        for row in rows[first:last]:
-            lines = self._framed_lines if row in frame_rows else self._border_lines
-            self.framebuffer[row * size : (row + 1) * size] = lines[
-                border_color_of(row)
-            ]
-
     def line_pixels(self, line) -> bytes:
         """The RGB pixels of a screen line, from video memory."""
         table = self.pixel_table(self.get_background_color(), self.get_ink_color())
@@ -387,7 +259,7 @@ class SpaceInvadersScene(GameScene):
         return b"".join(map(table.__getitem__, video_line))
 
     def get_frame(self):
-        return pygame.transform.rotate(self.surface, 90)
+        return self.screen.get_frame()
 
     def update(self) -> pygame.surface.Surface:
         """Update the game state."""

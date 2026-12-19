@@ -208,7 +208,7 @@ class TestOzmaWarsColor(unittest.TestCase):
         write(self.path(OzmaWarsScene.COLOR_PROMS[1]), second)
 
     def pixel(self, line: int, x: int):
-        return tuple(self.scene.surface.get_at((x, line)))[:3]
+        return tuple(self.scene.screen.surface.get_at((x, line)))[:3]
 
     def test_palette(self):
         self.assertEqual(PALETTE[0], Colors.BLACK)
@@ -330,7 +330,9 @@ class TestLunarRescueScene(unittest.TestCase):
         poke(self.scene.cpu, 0x2400, 0x01)
         self.scene.cpu.bus.write(SOUND_PORT_2, COLOR_MAP_BIT)
         self.scene.draw_line(0)
-        self.assertEqual(tuple(self.scene.surface.get_at((0, 0)))[:3], Colors.GREEN)
+        self.assertEqual(
+            tuple(self.scene.screen.surface.get_at((0, 0)))[:3], Colors.GREEN
+        )
 
     def test_does_not_load_ozma_wars(self):
         for name in OzmaWarsScene.CHIP_SETS[0][0]:

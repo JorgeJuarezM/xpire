@@ -200,8 +200,10 @@ program that hangs restarts by itself.
   `Oscillator`, `ClockDivider`), and so are the sync chains
   (`xpire/devices/sync_chain.py`: `CounterChain`, `SyncChain`), which
   schedule an event at each overflow of the horizontal chain:
-  - when HBLANK begins, the line the beam has just drawn is copied from
-    video memory to the framebuffer;
+  - when HBLANK begins, the video circuit reads the line the beam has
+    just drawn from video memory and sends its pixels to the monitor (in
+    the vertical blank there are none, but the monitor still sees the
+    line go by);
   - when a line begins, the INT flip-flop (`xpire/devices/interrupt.py`,
     `InterruptFlipFlop`) sees its clock signal, decoded from the vertical
     chain, and holds the CPU's INT line until the CPU takes the interrupt
@@ -210,8 +212,14 @@ program that hangs restarts by itself.
   The CPU runs between those events, and sees them between instructions.
   The scene also emulates the shift register (`xpire/devices/device.py`,
   `Shifter`).
-- The window shows the frames at 59.54 Hz (`xpire/engine.py`, `FramePacer`)
-  and rotates the picture as the monitor was.
+- The monitor is a device of its own (`xpire/devices/screen.py`,
+  `Screen`), as in the cabinet it is a separate unit: it receives each
+  line from the board and knows nothing of its memory or CPU. It turns the
+  picture, since the monitor was mounted rotated, and draws what xpire
+  adds to fit the window: a border with the window's proportions, a frame
+  around the game and the scanlines.
+- The window shows the frames at 59.54 Hz (`xpire/engine.py`, `FramePacer`),
+  as the monitor renders them at its size.
 - The CPU has no memory of its own: it reads and writes through a memory
   bus (`xpire/devices/memory.py`, `MemoryBus`), where each machine maps its
   chips (`RAM`, `ROM`) with the address lines its decoding ignores. The

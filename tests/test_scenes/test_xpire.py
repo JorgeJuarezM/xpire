@@ -14,9 +14,9 @@ class TestXpireScene(ColorBaseTest):
         self.scene.get_background_color.return_value = Colors.RED
 
         self.scene.draw_line(0)
-        for i in range(self.scene.surface.get_width()):
-            self.assertEqual(self.scene.surface.get_at((i, 0)), Colors.RED)
-            self.assertNotEqual(self.scene.surface.get_at((i, 1)), Colors.RED)
+        for i in range(self.scene.screen.surface.get_width()):
+            self.assertEqual(self.scene.screen.surface.get_at((i, 0)), Colors.RED)
+            self.assertNotEqual(self.scene.screen.surface.get_at((i, 1)), Colors.RED)
 
         self.scene.get_background_color.assert_called_once()
 
@@ -26,8 +26,8 @@ class TestXpireScene(ColorBaseTest):
         self.scene.cpu.bus.write(BACKGROUND_COLOR_PORT, 0x03)
         self.scene.draw_line(1)
 
-        self.assertEqual(self.scene.surface.get_at((0, 0)), Colors.RED)
-        self.assertEqual(self.scene.surface.get_at((0, 1)), Colors.BLUE)
+        self.assertEqual(self.scene.screen.surface.get_at((0, 0)), Colors.RED)
+        self.assertEqual(self.scene.screen.surface.get_at((0, 1)), Colors.BLUE)
 
     def test_get_ink_color(self):
         color = self.scene.get_ink_color()
