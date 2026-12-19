@@ -12,12 +12,28 @@ For future releases, i expect to emulate another CPU / Machines and make this pr
 
 ```
 pip install .                 # or: pip install xpire
+xpire                         # open the frontend (the games in ./ROMS)
+xpire frontend --roms DIR     # the frontend, with the games in another folder
 xpire machines                # list the available machines
 xpire run path/to/rom         # run a ROM (default machine: SI)
 xpire run -m MACHINE path     # e.g. xpire run -m OZMAWARS ROMS/ozmawars
 ```
 
 `python -m xpire ...` works as well.
+
+### Frontend
+
+`xpire` without a command opens a window that lists the games found in the
+`ROMS` folder of the current directory (or `--roms DIR`, or the `XPIRE_ROMS`
+environment variable). Each subfolder is recognized by its files, whatever its
+name; see [Supported games](#supported-games). Select a game and press `Enter`
+(or double-click, or `Play`) to run it in its own window, with or without
+sound and the debugger. `F5` reads the folder again.
+
+<img src="docs/screenshots/frontend.png" width="700" alt="The frontend">
+
+Like the debugger, the frontend uses Tk and needs Tk 8.6 or newer (see
+[Debugger](#debugger)); the games run in their own process.
 
 ### Controls
 
@@ -177,7 +193,7 @@ make lint
 make run_invaders   # ROM=path/to/invaders.rom, default ROMS/invaders/invaders.rom
 make bot_invaders   # watch a bot clear the first wave
 make benchmark      # emulator speed in fps, without a window
-make screenshots    # render docs/screenshots from the ROMs in ROMS/
+make screenshots    # render docs/screenshots from the ROMs in ROMS/ (all but frontend.png)
 ```
 
 ## Feel free to contribute or contact me about this project jjuarez007@gmail.com
