@@ -22,7 +22,11 @@ sound board.
 | `0x2400–0x3FFF` | 7 KB | video RAM |
 | `0x4000–0x4FFF` | 4 KB | ROM |
 
-A15 is not decoded: `0x8000–0xFFFF` mirror `0x0000–0x7FFF`.
+The decoding is that of the Space Invaders board (see
+[address decoding and mirrors](space-invaders-board.md#address-decoding-and-mirrors)):
+A15 is not decoded, so `0x8000–0xFFFF` mirror `0x0000–0x7FFF`, and the RAM
+also answers at `0x6000–0x7FFF`. The extra ROM uses the second ROM area,
+`0x4000–0x5FFF`, which is empty on Space Invaders.
 
 ## ROM chips
 
@@ -91,5 +95,8 @@ lit pixel red.
   and the red screen.
 - **Sound:** xpire plays the Space Invaders effects on ports 3 and 5, not
   Lunar Rescue's own sounds or its 1-bit music.
+- **Mirrors:** xpire ignores A15 as the board does, but keeps
+  `0x6000–0x7FFF` as separate memory instead of a mirror of the RAM. The
+  game does not use it.
 - **Not emulated:** the DIP switches (all off: 3 lives), player 2, the
   cocktail flip and port 6.

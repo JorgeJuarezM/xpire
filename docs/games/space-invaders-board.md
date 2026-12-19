@@ -46,10 +46,45 @@ program runs exactly as fast as on the board.
 0x2400-0x3FFF  RAM      video RAM: 224 lines × 32 bytes
 ```
 
-The address decoding is partial: the Midway board ignores A15 (MAME's
-`main_map` masks addresses with `0x7FFF`), and the RAM is mirrored at
-`0x6000–0x7FFF`. Space Invaders only uses `0x0000–0x3FFF`. Games with more
-ROM put it at `0x4000–0x5FFF` (see each game).
+### Address decoding and mirrors
+
+The board does not look at all 16 address lines: it decodes only what it
+needs to tell its chips apart, which takes fewer logic chips. As a result,
+the same RAM or ROM answers at several addresses, its *mirrors*.
+
+MAME describes the decoding of the Midway board like this (15 bits, A15 is
+not connected):
+
+```
+A14 A13 A12 ... A0
+ x   0   x  ... x    ROM (A14 selects the first or the second 8 KB)
+ -   1   x  ... x    RAM (A14 is ignored)
+```
+
+- **A15** is not decoded: `0x8000–0xFFFF` is a copy of `0x0000–0x7FFF`.
+- **A13** chooses between ROM (0) and RAM (1).
+- **A14** chooses the ROM area for ROM, and is ignored for RAM.
+
+| Address | What answers |
+|---------|--------------|
+| `0x0000–0x1FFF` | ROM |
+| `0x2000–0x3FFF` | RAM |
+| `0x4000–0x5FFF` | second ROM area: empty on Space Invaders, used by the games with more ROM |
+| `0x6000–0x7FFF` | the RAM again: `0x6400` is the same byte as `0x2400` |
+| `0x8000–0xFFFF` | all of the above again |
+
+A write to a mirror changes the real byte: writing to `0x6400` lights the
+same pixels as writing to `0x2400`, and a stack that grew below `0x2000`
+would land in the ROM area, where writes are lost. Writes to ROM are always
+ignored.
+
+The game does not need the mirrors: in 6000 frames of Space Invaders
+(attract mode and a game), traced in xpire, the program never read or
+wrote above `0x3FFF`, and the stack never went below `0x23FE`. A program
+with a bug, or another game on the board, could use them, and an emulator
+that maps them behaves as the board in that case.
+
+Each game that changes the board changes this decoding: see its document.
 
 There is no bank switching on these boards: the whole program is always
 visible to the CPU.
@@ -142,6 +177,9 @@ program that hangs restarts by itself.
   framebuffer, drawn line by line as the beam would.
 - The window shows the frames at 59.54 Hz (`xpire/engine.py`, `FramePacer`)
   and rotates the picture as the monitor was.
-- The `SI` machine ignores A14 and A15 (addresses are masked with `0x3FFF`),
-  so `0x4000–0xFFFF` mirror `0x0000–0x3FFF`; writes to the ROM are ignored.
+- The `SI` machine ignores A14 and A15 (addresses are masked with `0x3FFF`):
+  `0x4000–0xFFFF` mirror `0x0000–0x3FFF`, so the RAM mirror at
+  `0x6000–0x7FFF` is as on the board. One difference: `0x4000–0x5FFF`, the
+  empty second ROM area, reads as a copy of the ROM instead of an empty
+  socket. Writes to the ROM are ignored.
 - The watchdog is not emulated: writes to port 6 are ignored.
