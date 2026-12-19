@@ -140,8 +140,7 @@ directory is ignored by git), and run them like this:
 
 Space Chaser has color RAM: the game paints each block of 8×4 pixels, on a
 blue background from a PROM (`rt06.ic2`). Its joystick moves in four
-directions (`↑` `↓` `←` `→`), `2` starts a game for two players, and it plays
-no sound yet. The sets 2, 3 and 4 are in `ROMS/schasera`, `ROMS/schaserb` and
+directions (`↑` `↓` `←` `→`) and `2` starts a game for two players. The sets 2, 3 and 4 are in `ROMS/schasera`, `ROMS/schaserb` and
 `ROMS/schaserc`.
 
 The screenshots are rendered by `make screenshots` from the ROMs in `ROMS/`.
@@ -223,14 +222,20 @@ and the coin.
 
 ### Sound
 
-Every machine emulates the Space Invaders sound board on output ports 3 and 5
-(shot, explosions, the fleet's march, the UFO...). The effects come from
-its analog circuits and its SN76477 chip, emulated with the values of their
-components as MAME does, so no sample files are needed, and each one starts
-at the moment the game writes to the port. Bit 5 of port 3 turns the
-amplifier on; the game keeps it off in attract mode. The other games have
-their own sound hardware, not emulated yet: until then they play these
-effects, which may not match the game. Use `--no-sound` to mute:
+The sound comes from the boards' analog circuits and SN76477 chips,
+emulated with the values of their components as MAME does, so no sample
+files are needed, and each sound starts at the moment the game writes to
+its port (output ports 3 and 5):
+
+- **Space Invaders:** the shot, the explosions, the fleet's march, the UFO
+  and the rest. Bit 5 of port 3 turns the amplifier on; the game keeps it
+  off in attract mode.
+- **Space Chaser:** its own board: the dots, the music, the effects and the
+  explosion.
+
+The other games have their own sound hardware, not emulated yet: until then
+they play the Space Invaders board, which may not match the game. Use
+`--no-sound` to mute:
 
 ```
 xpire run --no-sound path/to/rom

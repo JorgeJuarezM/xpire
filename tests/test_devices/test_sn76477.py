@@ -290,5 +290,37 @@ class TestRates(unittest.TestCase):
         self.assertEqual(device.decay_discharging_step, 0.0)
 
 
+class TestControls(unittest.TestCase):
+    """What a board may change while the chip runs."""
+
+    def test_amplitude_resistor(self):
+        device = SN76477(RATE, amplitude_res=200 * K, feedback_res=33 * K)
+        self.assertAlmostEqual(device.center_to_peak, 3.818 * 33 / 200 + 0.03)
+        device.set_amplitude_res(50 * K)
+        self.assertAlmostEqual(device.center_to_peak, 3.818 * 33 / 50 + 0.03)
+        device.set_amplitude_res(0)
+        self.assertEqual(device.center_to_peak, 0.0)
+
+    def test_mixer_pin_b(self):
+        device = SN76477(RATE, mixer=(1, 0, 0))
+        device.set_mixer_b(1)
+        self.assertEqual(device.mixer_mode, 3)
+        device.set_mixer_b(0)
+        self.assertEqual(device.mixer_mode, 1)
+
+    def test_one_shot_held_from_outside(self):
+        device = SN76477(
+            RATE, one_shot_res=100 * K, one_shot_cap=1 * U, envelope=(1, 0), enable=1
+        )
+        device.set_one_shot_cap_voltage(0.0)
+        device.enable_w(0)
+        steps(device, 0.2, "one_shot_cap_voltage")
+        self.assertEqual(device.one_shot_cap_voltage, 0.0)
+        self.assertEqual(device.one_shot_running, 1)  # it never ends
+        device.set_one_shot_cap_voltage(None)
+        steps(device, 0.2, "one_shot_cap_voltage")
+        self.assertEqual(device.one_shot_running, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

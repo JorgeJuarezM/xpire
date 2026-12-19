@@ -110,6 +110,27 @@ patch fixes it (`0xC3` at `0x47E5`).
 The sound board has an SN76477 and discrete circuits. The schematic swaps
 the effect bits 2 and 4 by mistake; MAME follows the board.
 
+## Sound
+
+Everything goes to one adder, the amplifier's input, through a volume
+control each (VR1 to VR3); bit 1 of port 5 turns it on.
+
+- **Dots:** the 4V or 8V line of the video counters (2294 or 1147 Hz), a
+  square wave through two RC filters.
+- **Music:** bit 0 of port 5, a 1-bit DAC the program toggles, through a
+  capacitor.
+- **Effects:** an SN76477 whose VCO is swept by its SLF, with a one-shot
+  envelope. A 555 enables it during its low phase (13.86 ms): each time, a
+  chirp. Its high phase lasts 0.8873 R C, with R from a diode array the
+  three effect bits select, so they set how often it chirps; while they
+  are 0 the 555 stops. While the chip is off its one-shot capacitor is
+  held at 0 V.
+- **Explosion:** bit 5 of port 3 enables the chip, selects its noise
+  (mixer pin B) and lowers its amplitude resistor from 200k to 200k in
+  parallel with 68k: a loud noise that decays through 2.2 M and 1 µF.
+
+The chip's output goes through two RC filters and a capacitor too.
+
 ## Video and color
 
 Each pixel has three possible colors: its **ink**, from the color RAM, if
@@ -140,6 +161,11 @@ not give the right background colors, and uses this rule, which does.
   board does), the background PROM with its field and its off bit, the
   interrupts, the shift register and the inputs of player 1.
 - **Keys:** arrows, `Space`, `C`, `Enter` and `2`.
-- **Sound:** not emulated yet; ports 3 and 5 only keep their values.
+- **Sound:** the sound board (`xpire/devices/chaser_audio.py`): the dots,
+  the music, the effects and the explosion, with the values of their
+  components as in MAME, and its SN76477 (`xpire/devices/sn76477.py`).
+  Where MAME's code departs from its own comment, the 555 follows the
+  board: each high phase uses the effect bits as they are when it starts,
+  so an effect turned off during a chirp stops at its end.
 - **Not emulated:** the DIP switches (all off: 3 lives, easy), player 2, the
   coin lockout, the cocktail flip and the watchdog.

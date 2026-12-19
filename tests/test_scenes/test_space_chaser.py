@@ -135,6 +135,21 @@ class TestSpaceChaserPorts(unittest.TestCase):
         self.assertEqual(self.scene.sound_board.port_1, 0)
         self.assertEqual(self.scene.sound_board.port_2, 0)
 
+    def test_its_own_sound_board_is_the_speakers_source(self):
+        self.assertEqual(self.scene.speaker.sources, [self.scene.audio])
+        self.bus.write(SOUND_PORT_1, 0x21)
+        self.bus.write(SOUND_PORT_2, 0x02)
+        self.assertEqual(self.scene.audio.port_1, 0x21)
+        self.assertEqual(self.scene.audio.port_2, 0x02)
+        self.assertTrue(self.scene.audio.explosion)
+
+    def test_the_speaker_renders_up_to_each_write(self):
+        seen = []
+        self.scene.speaker.update = lambda: seen.append(self.scene.audio.port_1)
+        self.bus.write(SOUND_PORT_1, 0x01)
+        self.bus.write(SOUND_PORT_1, 0x03)
+        self.assertEqual(seen, [0x00, 0x01])  # each time, before it changes
+
     def test_watchdog_and_shifter(self):
         self.bus.write(0x06, 0xFF)  # watchdog: ignored
         self.bus.write(0x04, 0xFF)
