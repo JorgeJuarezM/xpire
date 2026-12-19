@@ -114,6 +114,15 @@ with color PROMs is drawn in black and white without them.
 
 ### Machines
 
+All the machines run at the speed of the Space Invaders board. Its 19.968 MHz
+crystal drives the CPU at 1.9968 MHz and the video at 4.992 MHz: a line lasts
+128 CPU cycles and a frame has 262 lines, 224 visible and 38 of vertical blank,
+so 33,536 cycles at 59.54 frames per second. Each instruction takes the cycles
+of the Intel 8080 datasheet (e.g. a conditional `CALL` takes 11 or 17), cycles
+past the end of a line count for the next one, and the screen interrupts come
+when the beam starts line 96 (`RST 1`) and line 224 (`RST 2`, vertical blank).
+The window shows the frames at that rate.
+
 `SI` and `XPIRE` use the Space Invaders memory map: 8 KB of read-only ROM at
 `0x0000-0x1FFF`, 8 KB of RAM at `0x2000-0x3FFF` (video memory from `0x2400`),
 and `0x4000-0xFFFF` mirroring `0x0000-0x3FFF`. Writes to the ROM are ignored.

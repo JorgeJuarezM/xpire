@@ -9,7 +9,7 @@ import pygame
 from faker import Faker
 
 from xpire import engine
-from xpire.engine import GameManager
+from xpire.engine import FramePacer, GameManager, GameScene
 
 fake = Faker()
 
@@ -161,3 +161,72 @@ class TestEngineDebugger(unittest.TestCase):
         with self.assertRaises(SystemExit):
             engine.handle_events()
         self.session.close.assert_called_once()
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 100.0
+        self.sleeps = []
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+class TestFramePacer(unittest.TestCase):
+    def setUp(self):
+        self.clock = FakeClock()
+        self.pacer = FramePacer(50.0, clock=self.clock, sleep=self.clock.sleep)
+
+    def test_first_frame_does_not_wait(self):
+        self.pacer.wait()
+        self.assertEqual(self.clock.sleeps, [])
+
+    def test_waits_for_the_rest_of_the_period(self):
+        self.pacer.wait()
+        self.clock.now += 0.005  # the frame took 5 ms
+        self.pacer.wait()
+        self.assertAlmostEqual(self.clock.sleeps[0], 0.015)
+
+    def test_keeps_the_rate_without_drift(self):
+        self.pacer.wait()
+        start = self.clock.now
+        for _ in range(1000):
+            self.clock.now += 0.0123  # frames of uneven length are fine
+            self.pacer.wait()
+        self.assertAlmostEqual(self.clock.now - start, 1000 / 50.0, places=6)
+
+    def test_a_late_frame_does_not_wait(self):
+        self.pacer.wait()
+        self.clock.now += 0.03  # 10 ms late, less than a frame
+        self.pacer.wait()
+        self.assertEqual(self.clock.sleeps, [])
+        self.clock.now += 0.005
+        self.pacer.wait()  # catches up: the next frame is due 15 ms later
+        self.assertAlmostEqual(self.clock.sleeps[0], 0.005)
+
+    def test_far_behind_it_continues_from_now(self):
+        self.pacer.wait()
+        self.clock.now += 1.0  # e.g. the window was dragged
+        self.pacer.wait()
+        self.clock.now += 0.005
+        self.pacer.wait()
+        self.assertAlmostEqual(self.clock.sleeps[0], 0.015)
+
+
+class TestEnginePacing(unittest.TestCase):
+    @unittest.mock.patch("pygame.init")
+    @unittest.mock.patch("pygame.display.set_mode")
+    def test_uses_the_frame_rate_of_the_scene(self, mock_set_mode, mock_init):
+        scene = MockScene(pygame.Surface((10, 10)))
+        scene.FRAME_RATE = 59.5
+        self.assertAlmostEqual(GameManager(scene).pacer.period, 1 / 59.5)
+
+    @unittest.mock.patch("pygame.init")
+    @unittest.mock.patch("pygame.display.set_mode")
+    def test_defaults_to_60_fps(self, mock_set_mode, mock_init):
+        manager = GameManager(MockScene(pygame.Surface((10, 10))))
+        self.assertAlmostEqual(manager.pacer.period, 1 / GameScene.FRAME_RATE)

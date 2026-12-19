@@ -24,22 +24,32 @@ MEMORY_SIZE = 0x10000  # 64 KB address space
 ROM_SIZE = 0x2000
 ADDRESS_MASK = 0x3FFF
 
-SCREEN_FREQUENCY = 60
-CPU_FREQUENCY = 2000000
-CYCLES_PER_LINE = CPU_FREQUENCY // SCREEN_FREQUENCY // SCREEN_HEIGHT
+# Timing of the board. A 19.968 MHz crystal drives the CPU at a tenth of it
+# and the video at a quarter: a line lasts 320 pixel clocks, that is 128 CPU
+# cycles, and a frame has 262 lines, the 224 visible ones (SCREEN_HEIGHT)
+# and 38 of vertical blank. So a frame is 33,536 cycles, at about 59.54 Hz.
+CPU_FREQUENCY = 1_996_800
+CYCLES_PER_LINE = 128
+LINES_PER_FRAME = 262
+CYCLES_PER_FRAME = CYCLES_PER_LINE * LINES_PER_FRAME
+FRAME_RATE = CPU_FREQUENCY / CYCLES_PER_FRAME
 
-# The video hardware raises two interrupts per frame: RST 1 when the beam
-# reaches the middle of the screen and RST 2 at the end of the frame
-# (vertical blank).
+# The video hardware raises two interrupts per frame, when the beam starts a
+# line: RST 1 in the middle of the screen and RST 2 at the end of the
+# visible lines, when the vertical blank begins. The INT flip-flop is clocked
+# when the vertical sync chain reaches 0x80 (not in vertical blank) and 0xda
+# (in vertical blank), lines 96 and 224; bit 6 of the chain gives the vector.
+# These values match MAME's driver (src/mame/midw8080/mw8080bw.cpp, .h).
 MID_SCREEN_LINE = 96
 MID_SCREEN_INTERRUPT = 0xCF  # RST 1
-END_SCREEN_LINE = 224
+END_SCREEN_LINE = SCREEN_HEIGHT
 END_SCREEN_INTERRUPT = 0xD7  # RST 2
 
 
 class SpaceInvadersScene(GameScene):
     # CPU class of the machine; a subclass may change its memory map.
     CPU = Intel8080
+    FRAME_RATE = FRAME_RATE
 
     def __init__(self):
         super().__init__()
@@ -106,7 +116,7 @@ class SpaceInvadersScene(GameScene):
             self.p1_controller.write(0x40)
 
     def handle_interrupts(self, line_number=0):
-        line_number += 1
+        """Raise the interrupt of the line the beam starts, if any."""
         if line_number == MID_SCREEN_LINE:
             self.cpu.execute_interrupt(MID_SCREEN_INTERRUPT)
         if line_number == END_SCREEN_LINE:
@@ -156,16 +166,19 @@ class SpaceInvadersScene(GameScene):
     # in self.line, so a debugger can stop and resume in the middle of it.
 
     def _start_line(self) -> None:
-        self.cpu.cycles = 0
-        self.draw_line(self.line)
+        if self.line < SCREEN_HEIGHT:
+            self.draw_line(self.line)
         self.handle_interrupts(self.line)
         self.line_started = True
 
     def _end_line(self) -> bool:
         """Move to the next line. Return True if the frame is complete."""
+        # The last instruction of a line may end a few cycles into the next
+        # one: those cycles are already spent, so the next line has less.
+        self.cpu.cycles -= CYCLES_PER_LINE
         self.line_started = False
         self.line += 1
-        if self.line < SCREEN_HEIGHT:
+        if self.line < LINES_PER_FRAME:
             return False
         self.line = 0
         self.frame_count += 1
