@@ -1132,8 +1132,13 @@ class Intel8080(CPU):
 
     @manager.add_instruction(0xFB)
     def ei(self) -> None:
+        """
+        Enable interrupts. As on the 8080, they are only taken after the
+        next instruction, so that EI; RET returns before the next one.
+        """
         self.interrupts_enabled = True
         self.cycles += 4
+        self.enabled_interrupts_at = self.cycles
 
     @manager.add_instruction(0xFC)
     def cm_addr(self) -> None:

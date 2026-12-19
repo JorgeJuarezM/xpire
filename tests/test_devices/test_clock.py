@@ -3,13 +3,18 @@ Tests for the clock sources and the sync chains.
 """
 
 import unittest
+import unittest.mock
 from fractions import Fraction
 
 from xpire.devices.clock import ClockDivider, Oscillator
+from xpire.devices.interrupt import InterruptFlipFlop
+from xpire.devices.scheduler import Scheduler
 from xpire.devices.sync_chain import CounterChain, SyncChain
 
 # The Space Invaders board, as MAME describes it (mw8080bw.cpp, .h).
 MASTER_CLOCK = 19_968_000
+PIXEL_PERIOD = 4  # ticks of the master clock
+FRAME_TICKS = 320 * 262 * PIXEL_PERIOD
 
 
 def midway_sync_chain() -> SyncChain:
@@ -103,6 +108,26 @@ class TestSyncChain(unittest.TestCase):
 
     def setUp(self) -> None:
         self.chain = midway_sync_chain()
+        self.scheduler = Scheduler(Oscillator(MASTER_CLOCK))
+        self.lines = []  # (time, line, vertical counter, vblank)
+        self.hblanks = []  # (time, line)
+        self.chain.on_line.append(
+            lambda time: self.lines.append(
+                (
+                    time,
+                    self.chain.line,
+                    self.chain.vertical.counter,
+                    self.chain.vertical.blank,
+                )
+            )
+        )
+        self.chain.on_hblank.append(
+            lambda time: self.hblanks.append((time, self.chain.line))
+        )
+
+    def run_frames(self, frames: int = 1) -> None:
+        self.chain.start(self.scheduler, PIXEL_PERIOD)
+        self.scheduler.advance(frames * FRAME_TICKS - 1)
 
     def test_line_and_frame_sizes_of_the_space_invaders_board(self) -> None:
         self.assertEqual(self.chain.pixels_per_line, 320)
@@ -115,27 +140,50 @@ class TestSyncChain(unittest.TestCase):
         frame = self.chain.pixels_per_line * self.chain.lines_per_frame
         self.assertEqual(round(float(pixel.frequency / frame), 2), 59.54)
 
+    def test_a_line_begins_every_320_pixels(self) -> None:
+        self.run_frames()
+        self.assertEqual(len(self.lines), 262)
+        times = [time for time, _, _, _ in self.lines]
+        self.assertEqual(times[:3], [0, 1280, 2560])  # 320 pixels x 4 ticks
+        self.assertEqual([line for _, line, _, _ in self.lines], list(range(262)))
+
+    def test_hblank_begins_after_the_256_visible_pixels(self) -> None:
+        self.run_frames()
+        self.assertEqual(self.hblanks[:2], [(1024, 0), (2304, 1)])
+        self.assertEqual(len(self.hblanks), 262)
+
     def test_vertical_counter_during_a_frame(self) -> None:
-        frame = self.chain.frame()
-        self.assertEqual(len(frame), 262)
+        self.run_frames()
+        frame = [(counter, blank) for _, _, counter, blank in self.lines]
         self.assertEqual(frame[0], (0x20, False))
         self.assertEqual(frame[96], (0x80, False))
         self.assertEqual(frame[223], (0xFF, False))
         self.assertEqual(frame[224], (0xDA, True))
         self.assertEqual(frame[261], (0xFF, True))
 
-    def test_frame_does_not_change_the_chain(self) -> None:
-        self.chain.frame()
-        self.assertEqual(self.chain.frame()[0], (0x20, False))
+    def test_the_chains_repeat_every_frame(self) -> None:
+        self.run_frames(2)
+        self.assertEqual(len(self.lines), 2 * 262)
+        self.assertEqual(self.lines[262][:3], (FRAME_TICKS, 0, 0x20))
+
+    def test_start_restarts_the_chains(self) -> None:
+        self.chain.vertical.counter, self.chain.vertical.blank = 0xF0, True
+        self.run_frames()
+        self.assertEqual(self.lines[0][1:], (0, 0x20, False))
 
     def test_interrupts_of_the_space_invaders_board(self) -> None:
-        frame = self.chain.frame()
-        lines = self.chain.rising_edges(int_clock)
-        self.assertEqual(lines, [96, 224])
-        vectors = [int_vector(frame[line][0]) for line in lines]
-        self.assertEqual(vectors, [0xCF, 0xD7])  # RST 1, RST 2
+        cpu = unittest.mock.Mock(int_line=False)
+        flip_flop = InterruptFlipFlop(cpu)
+        raised = []
 
-    def test_rising_edges_wrap_around_the_frame(self) -> None:
-        # High on the first line only: low on the last, so line 0 is an edge.
-        self.assertEqual(self.chain.rising_edges(lambda c, b: c == 0x20 and not b), [0])
-        self.assertEqual(self.chain.rising_edges(lambda c, b: True), [])
+        def line_begins(time: int) -> None:
+            vertical = self.chain.vertical
+            was_set = flip_flop.output
+            flip_flop.clock(int_clock(vertical.counter, vertical.blank))
+            if flip_flop.output and not was_set:
+                raised.append((self.chain.line, int_vector(vertical.counter)))
+                flip_flop.clear()  # the CPU takes it at once
+
+        self.chain.on_line.append(line_begins)
+        self.run_frames()
+        self.assertEqual(raised, [(96, 0xCF), (224, 0xD7)])  # RST 1, RST 2
