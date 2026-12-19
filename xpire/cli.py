@@ -5,6 +5,7 @@ Installed as the ``xpire`` command; also available as ``python -m xpire``.
 It loads and runs programs on the emulated machines.
 """
 
+import importlib
 import os
 from typing import NamedTuple, Type
 
@@ -62,16 +63,43 @@ MACHINES = {
 }
 
 DEFAULT_MACHINE = "SI"
+DEFAULT_ROMS = "ROMS"
 
 
-@click.group()
-def xpire():
+@click.group(invoke_without_command=True)
+@click.pass_context
+def xpire(ctx: click.Context):
     """
     Xpire is a Python package for emulating hardware on the Intel 8080 CPU.
     Provide an environment for running Intel 8080 programs.
 
+    Without a command it opens the frontend, which lists the games in the
+    ROMS directory.
+
     This package is intended for educational and development use only.
     """
+    if ctx.invoked_subcommand is None:
+        ctx.invoke(frontend)
+
+
+@xpire.command()
+@click.option(
+    "--roms",
+    default=DEFAULT_ROMS,
+    show_default=True,
+    envvar="XPIRE_ROMS",
+    type=click.Path(file_okay=False),
+    help="Directory with one subdirectory per game (also: XPIRE_ROMS).",
+)
+def frontend(roms: str = DEFAULT_ROMS) -> None:
+    """Open the frontend: list the games in the ROMS directory and run them."""
+    try:
+        window = importlib.import_module("xpire.frontend")
+    except ImportError as error:  # a Python without tkinter
+        raise click.ClickException(
+            f"The frontend needs tkinter ({error}). Run a game with `xpire run`."
+        ) from error
+    window.main(roms)
 
 
 @xpire.command()
@@ -119,7 +147,9 @@ def run(program_file: str, machine: str, sound: bool, debug: bool) -> None:
         scene.load_rom(program_file)
         if sound:
             scene.sound_board.player = SoundPlayer()
-        GameManager(scene, debug=debug).start()
+        name = os.path.basename(os.path.normpath(program_file))
+        title = f"xpire · {machine.upper()} · {name}"
+        GameManager(scene, debug=debug, title=title).start()
     except XpireError as error:
         # Expected emulator errors (invalid ROM, unknown opcode, ...) are
         # shown as a message. Anything else is a bug and keeps its traceback.
