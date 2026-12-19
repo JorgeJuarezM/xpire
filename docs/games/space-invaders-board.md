@@ -232,6 +232,7 @@ program that hangs restarts by itself.
   models them: the noise generator, the missile, the explosion, the invader
   hit, the bonus base, the fleet's four notes, the saucer hit and the
   mixer. An effect that is off and has settled is not computed. The flying
-  saucer comes from an SN76477 chip, not emulated yet: until then it is an
-  imitation generated at start-up.
+  saucer comes from its SN76477 chip (`xpire/devices/sn76477.py`), set up
+  by its resistors and capacitors as in MAME: its SLF sweeps its VCO about
+  seven times a second.
 - The watchdog is not emulated: writes to port 6 are ignored.

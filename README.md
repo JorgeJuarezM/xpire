@@ -225,10 +225,9 @@ and the coin.
 
 Every machine emulates the Space Invaders sound board on output ports 3 and 5
 (shot, explosions, the fleet's march, the UFO...). The effects come from
-its analog circuits, emulated with the values of their components, so no
-sample files are needed, and each one starts at the moment the game writes
-to the port. The flying saucer's SN76477 chip is not emulated yet: it plays
-an imitation. Bit 5 of port 3 turns the
+its analog circuits and its SN76477 chip, emulated with the values of their
+components as MAME does, so no sample files are needed, and each one starts
+at the moment the game writes to the port. Bit 5 of port 3 turns the
 amplifier on; the game keeps it off in attract mode. The other games have
 their own sound hardware, not emulated yet: until then they play these
 effects, which may not match the game. Use `--no-sound` to mute:

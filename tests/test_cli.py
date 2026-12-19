@@ -88,7 +88,6 @@ class TestCli(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, result.output)
         scene = game_manager.call_args.args[0]
         self.attach_sound.assert_not_called()
-        self.assertIsNone(scene.sound_board.player)
         self.assertIsNone(scene.speaker.output)
 
     @unittest.mock.patch("xpire.cli.GameManager")
