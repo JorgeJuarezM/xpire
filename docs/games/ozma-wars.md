@@ -86,7 +86,25 @@ port 4 is a sound port.
 | 6 | all | watchdog |
 
 MAME plays recorded samples for these effects: no schematic of the sound
-board has been found.
+board has been found. MAME notes that it has an SN76477 for the enemies'
+movement, another for their death, and analog circuits for the shots and
+explosions.
+
+## Sound
+
+The recordings MAME plays (its `ozmawars` sample set, `ow0` to `ow14`)
+show the circuits behind each sound:
+
+| Sound | What it is |
+|-------|------------|
+| shot | a 2.4 kHz pulse with noise, through a very short coupling |
+| death, comet | filtered noise that holds, then dies away |
+| docking 1–4 | fixed pulses of 1.54, 1.77, 1.87 and 2.04 ms (duty 36–28 %), like dividers' |
+| refuel | a 980 Hz square that a 555 cuts 34.5 ms every 143.7 ms; its first cycle is longer (1.1 RC against 0.693 RC) |
+| invader hit | a capacitor's ramps falling in pitch, again every 0.178 s, fading |
+| meteor hit | a pulse whose period follows an RC charge from 3.27 to 0.41 ms, with a 7.7 Hz vibrato |
+| stages (invaders, globe, wheels) | a square swept by a slow triangle of about 7 Hz: an SN76477's VCO and SLF |
+| meteor stage, `ow12` | the period down along an RC curve, then up to a low buzz: a VCO following its SLF capacitor |
 
 ## Video and color
 
@@ -117,8 +135,15 @@ color at PROM address `(n >> 8 << 5) | (n & 0x1F)`: 32 rows of 32 blocks.
   the color PROMs, the second map and the red screen.
 - **Ports:** port 0 reads 0 and its writes are ignored. Port 4 still feeds
   the shift register, which the game never reads.
-- **Sound:** xpire plays the Space Invaders effects on ports 3 and 5, not
-  Ozma Wars' own sounds.
+- **Sound:** the board's sounds, modelled from those recordings
+  (`xpire/devices/ozma_audio.py`): each one an oscillator whose period
+  follows RC curves, noise, an envelope and the output coupling, with the
+  values measured from its recording (periods cycle by cycle, duty cycle,
+  envelope and spectrum). The ports start and stop them on five channels
+  as MAME starts its samples. No recording is played. Replaying 90
+  seconds of MAME play, the envelope follows MAME's (correlation 0.992)
+  and the level is within 2 %. The `ozmawarsmr` bootleg keeps the Space
+  Invaders board, as in MAME.
 - **Memory map:** decoded as on the board, with its mirrors (the RAM also
   at `0x6000–0x7FFF`, everything again from `0x8000`).
 - **Not emulated:** the DIP switches (all off), player 2, the cocktail

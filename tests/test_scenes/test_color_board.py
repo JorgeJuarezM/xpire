@@ -84,10 +84,54 @@ class TestOzmaWarsScene(unittest.TestCase):
         bus.write(UNUSED_PORT, 0xFF)  # accepted and ignored
         self.assertEqual(bus.write_mapping[UNUSED_PORT], Bus.Address.DUMMY_DEVICE)
 
-    def test_plays_the_space_invaders_sounds(self):
+    def load_chip_set(self, index: int) -> None:
+        lower, upper = OzmaWarsScene.CHIP_SETS[index]
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        for name in lower + upper:
+            write(os.path.join(directory.name, name), bytes(0x2000 // len(lower)))
+        self.scene.load_rom(directory.name)
+
+    def test_its_own_sound_board(self):
+        self.load_chip_set(0)
+        self.assertEqual(self.scene.speaker.sources, [self.scene.ozma_audio])
         bus = self.cpu.bus
-        for port in (SOUND_PORT_1, SOUND_PORT_2):
-            self.assertEqual(bus.write_mapping[port], Bus.Address.SOUND)
+        bus.write(SOUND_PORT_1, 0x20 | 0x02)  # sound on, a shot
+        self.assertIsNotNone(self.scene.ozma_audio.channels[0])
+        bus.write(0x04, 0x15)  # the stage with invaders
+        self.assertIsNotNone(self.scene.ozma_audio.channels[4])
+        bus.write(SOUND_PORT_2, 0x20)  # the second colour map
+        self.assertEqual(self.scene.sound_board.port_2, 0x20)  # the video's
+
+    def test_the_bootleg_has_the_space_invaders_board(self):
+        self.load_chip_set(3)
+        self.assertIsNone(self.scene.ozma_audio)
+        self.assertEqual(self.scene.speaker.sources, [self.scene.invaders_audio])
+        self.cpu.bus.write(SOUND_PORT_1, 0x20 | 0x02)
+        self.assertEqual(self.scene.sound_board.port_1, 0x22)
+
+    def test_a_single_file_has_its_own_board(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = os.path.join(directory.name, "ozmawars.rom")
+        write(path, bytes(0x2800))
+        self.scene.load_rom(path)
+        self.assertIsNotNone(self.scene.ozma_audio)
+
+    def test_the_speaker_renders_up_to_each_write(self):
+        self.load_chip_set(0)
+        seen = []
+        self.scene.speaker.update = lambda: seen.append(self.scene.ozma_audio.port_3)
+        self.cpu.bus.write(SOUND_PORT_1, 0x20)
+        self.cpu.bus.write(SOUND_PORT_1, 0x22)
+        self.assertEqual(seen[:1], [0x00])
+        self.assertIn(0x20, seen)  # before the second write changes it
+
+    def test_the_shifter_still_gets_port_4(self):
+        bus = self.cpu.bus
+        bus.write(0x04, 0xFF)
+        bus.write(0x02, 0x00)
+        self.assertEqual(bus.read(0x03), 0xFF)
 
     def test_load_rom_from_each_chip_set(self):
         for lower, upper in OzmaWarsScene.CHIP_SETS:
