@@ -5,8 +5,10 @@ Taito's Lunar Rescue).
 
 They have 8 KB of ROM at 0x0000-0x1FFF, as Space Invaders, and up to 8 KB
 more at 0x4000-0x5FFF. RAM stays at 0x2000-0x3FFF (video RAM from 0x2400).
-Only A15 is not decoded, so 0x8000-0xFFFF mirror 0x0000-0x7FFF. The chips
-are mapped on the CPU's memory bus (see map_memory). The
+The decoding is the one of Space Invaders: A15 is not decoded, so
+0x8000-0xFFFF mirror 0x0000-0x7FFF, and the RAM also answers at
+0x6000-0x7FFF. The chips are mapped on the CPU's memory bus (see
+map_memory). The
 controls are those of Space Invaders; input port 0 (DIP switches) reads 0
 and writes to it are ignored. The sound hardware differs from game to
 game; for now they play the Space Invaders effects on the same ports.
@@ -26,27 +28,23 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from xpire.constants import Colors
 from xpire.devices.bus import Bus
-from xpire.devices.memory import RAM, ROM
+from xpire.devices.memory import ROM
 from xpire.exceptions import RomNotFound, RomTooLarge
 from xpire.scenes.space_invaders import (
     FRAME_ROW_SIZE,
-    RAM_END,
     RAM_START,
+    ROM_MIRROR,
     SCREEN_LINE_SIZE,
     VIDEO_MEMORY_BASE,
     SpaceInvadersScene,
 )
 
-NOT_DECODED = 0x8000  # A15
 LOWER_ROM_START = 0x0000
 LOWER_ROM_END = 0x1FFF
 LOWER_ROM_SIZE = LOWER_ROM_END - LOWER_ROM_START + 1
 UPPER_ROM_START = 0x4000
 UPPER_ROM_END = 0x5FFF
 UPPER_ROM_SIZE = UPPER_ROM_END - UPPER_ROM_START + 1
-# 0x6000-0x7FFF: xpire keeps 8 KB of RAM of its own here.
-HIGH_RAM_START = 0x6000
-HIGH_RAM_END = 0x7FFF
 DIP_SWITCHES_PORT = 0x00
 UNUSED_PORT = 0x00
 
@@ -73,7 +71,6 @@ class ColorBoardScene(SpaceInvadersScene):
 
     def __init__(self):
         self.upper_rom = ROM(bytes(UPPER_ROM_SIZE))
-        self.high_ram = RAM(HIGH_RAM_END - HIGH_RAM_START + 1)
         super().__init__()
         bus = self.cpu.bus
         bus.read_mapping[DIP_SWITCHES_PORT] = Bus.Address.DUMMY_DEVICE
@@ -114,12 +111,13 @@ class ColorBoardScene(SpaceInvadersScene):
         self.map_memory()
 
     def map_memory(self) -> None:
-        """Connect the board's chips to the CPU's memory bus."""
+        """
+        Connect the board's chips to the CPU's memory bus: those of Space
+        Invaders, and the upper ROM in its empty socket.
+        """
+        super().map_memory()
         bus = self.cpu.memory_bus
-        bus.map(LOWER_ROM_START, LOWER_ROM_END, self.rom, mirror=NOT_DECODED)
-        bus.map(RAM_START, RAM_END, self.ram, mirror=NOT_DECODED)
-        bus.map(UPPER_ROM_START, UPPER_ROM_END, self.upper_rom, mirror=NOT_DECODED)
-        bus.map(HIGH_RAM_START, HIGH_RAM_END, self.high_ram, mirror=NOT_DECODED)
+        bus.map(UPPER_ROM_START, UPPER_ROM_END, self.upper_rom, mirror=ROM_MIRROR)
 
     def _read_color_proms(self, directory: str) -> Optional[Tuple[bytes, bytes]]:
         """The two colour maps, or None if the directory has no PROMs."""

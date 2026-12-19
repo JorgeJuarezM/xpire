@@ -19,15 +19,18 @@ BYTES_PER_PIXEL = 3  # RGB
 FRAME_ROW_SIZE = SCREEN_WIDTH * BYTES_PER_PIXEL
 
 # Memory map: 8 KB of ROM (0x0000-0x1FFF) and 8 KB of RAM (0x2000-0x3FFF),
-# on the CPU's memory bus. Address lines A14 and A15 are not decoded, so
-# 0x4000-0xFFFF mirror 0x0000-0x3FFF.
+# on the CPU's memory bus, decoded as MAME's main_map
+# (src/mame/midw8080/mw8080bw.cpp). A15 is not decoded; A13 selects ROM or
+# RAM, and A14 the ROM area (0x4000-0x5FFF, an empty socket here, reads as
+# 0) or nothing for the RAM, which also answers at 0x6000-0x7FFF.
 ROM_START = 0x0000
 ROM_END = 0x1FFF
 ROM_SIZE = ROM_END - ROM_START + 1
 RAM_START = 0x2000
 RAM_END = 0x3FFF
 RAM_SIZE = RAM_END - RAM_START + 1
-NOT_DECODED = 0xC000  # A14 and A15
+ROM_MIRROR = 0x8000  # A15
+RAM_MIRROR = 0xC000  # A14 and A15
 
 # Timing of the board. A 19.968 MHz crystal drives the CPU at a tenth of it
 # and the video at a quarter: a line lasts 320 pixel clocks, that is 128 CPU
@@ -115,8 +118,8 @@ class SpaceInvadersScene(GameScene):
     def map_memory(self) -> None:
         """Connect the board's chips to the CPU's memory bus."""
         bus = self.cpu.memory_bus
-        bus.map(ROM_START, ROM_END, self.rom, mirror=NOT_DECODED)
-        bus.map(RAM_START, RAM_END, self.ram, mirror=NOT_DECODED)
+        bus.map(ROM_START, ROM_END, self.rom, mirror=ROM_MIRROR)
+        bus.map(RAM_START, RAM_END, self.ram, mirror=RAM_MIRROR)
 
     def handle_events(self):
         self.p1_controller.reset()

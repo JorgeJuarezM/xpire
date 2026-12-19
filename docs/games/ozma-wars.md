@@ -119,8 +119,7 @@ color at PROM address `(n >> 8 << 5) | (n & 0x1F)`: 32 rows of 32 blocks.
   the shift register, which the game never reads.
 - **Sound:** xpire plays the Space Invaders effects on ports 3 and 5, not
   Ozma Wars' own sounds.
-- **Mirrors:** xpire ignores A15 as the board does, but keeps
-  `0x6000–0x7FFF` as separate memory instead of a mirror of the RAM. The
-  game does not use it.
+- **Memory map:** decoded as on the board, with its mirrors (the RAM also
+  at `0x6000–0x7FFF`, everything again from `0x8000`).
 - **Not emulated:** the DIP switches (all off), player 2, the cocktail
   flip and the watchdog.

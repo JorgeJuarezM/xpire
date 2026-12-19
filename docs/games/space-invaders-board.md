@@ -181,9 +181,8 @@ program that hangs restarts by itself.
   bus (`xpire/devices/memory.py`, `MemoryBus`), where each machine maps its
   chips (`RAM`, `ROM`) with the address lines its decoding ignores. The
   video reads the video RAM chip directly, as the video circuit does.
-- The `SI` machine maps its ROM and RAM ignoring A14 and A15:
-  `0x4000–0xFFFF` mirror `0x0000–0x3FFF`, so the RAM mirror at
-  `0x6000–0x7FFF` is as on the board. One difference: `0x4000–0x5FFF`, the
-  empty second ROM area, reads as a copy of the ROM instead of an empty
-  socket. Writes to the ROM are ignored.
+- The address decoding is the board's, as in the table above
+  (`xpire/scenes/space_invaders.py`, `map_memory`): the ROM ignores A15,
+  the RAM ignores A14 and A15, and the empty second ROM area reads as 0.
+  Writes to the ROM and to the empty area are lost.
 - The watchdog is not emulated: writes to port 6 are ignored.
