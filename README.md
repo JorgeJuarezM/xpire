@@ -17,6 +17,7 @@ xpire frontend --roms DIR     # the frontend, with the games in another folder
 xpire machines                # list the available machines
 xpire run path/to/rom         # run a ROM (default machine: SI)
 xpire run -m MACHINE path     # e.g. xpire run -m OZMAWARS ROMS/ozmawars
+xpire run --fullscreen path   # start in full screen
 ```
 
 `python -m xpire ...` works as well.
@@ -44,6 +45,13 @@ Like the debugger, the frontend uses Tk and needs Tk 8.6 or newer (see
 | `←` / `→`      | move                            |
 | `Space`        | fire                            |
 | `D`            | open the [debugger](#debugger)  |
+| `F` / `F11`    | full screen on / off            |
+| `Esc`          | leave full screen               |
+
+The window opens at the real size of the game, the 224×256 pixels of the
+board, and it can be resized: the game always fills it while keeping its
+proportions. In full screen it takes the whole height of the
+screen, with black bars at the sides. The frontend has a `Full screen` option.
 
 Insert the coin once the attract mode is on screen: a coin inserted while a
 game boots is not counted.

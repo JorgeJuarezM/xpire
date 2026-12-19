@@ -130,6 +130,13 @@ class TestCli(unittest.TestCase):
         self.assertIn("frontend", result.output)
 
     @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_fullscreen(self, game_manager):
+        self.invoke("run", self.rom)
+        self.assertFalse(game_manager.call_args.kwargs["fullscreen"])
+        self.invoke("run", "--fullscreen", self.rom)
+        self.assertTrue(game_manager.call_args.kwargs["fullscreen"])
+
+    @unittest.mock.patch("xpire.cli.GameManager")
     def test_run_debug(self, game_manager):
         result = self.invoke("run", "--debug", self.rom)
 
