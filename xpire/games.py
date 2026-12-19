@@ -14,6 +14,7 @@ from xpire.scenes.color_board import ColorBoardScene
 from xpire.scenes.lunar_rescue import LunarRescueScene
 from xpire.scenes.ozma_wars import OzmaWarsScene
 from xpire.scenes.solar_fight import SolarFightScene
+from xpire.scenes.space_chaser import SpaceChaserScene
 from xpire.scenes.space_phantoms import SpacePhantomsScene
 
 
@@ -55,6 +56,12 @@ GAMES: Tuple[Game, ...] = (
     _board_game(
         "solfight", "Solar Fight (Ozma Wars bootleg)", "SOLFIGHT", SolarFightScene
     ),
+    _board_game(
+        "schaser", "Space Chaser (Taito, 1979)", "SCHASER", SpaceChaserScene, 0
+    ),
+    _board_game("schaserc", "Space Chaser, set 4", "SCHASER", SpaceChaserScene, 1),
+    _board_game("schasera", "Space Chaser, set 2", "SCHASER", SpaceChaserScene, 2),
+    _board_game("schaserb", "Space Chaser, set 3", "SCHASER", SpaceChaserScene, 3),
 )
 
 
