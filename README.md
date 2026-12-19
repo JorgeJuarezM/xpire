@@ -76,6 +76,8 @@ directory is ignored by git), and run them like this:
 | Lunar Rescue (Taito, 1979)             | `LRESCUE`  | `xpire run -m LRESCUE ROMS/lrescue`            | yes   |
 | Space Phantoms (Zilec, 1979)           | `SPACEPH`  | `xpire run -m SPACEPH ROMS/spaceph`            | no    |
 | Solar Fight (Ozma Wars bootleg)        | `SOLFIGHT` | `xpire run -m SOLFIGHT ROMS/solfight`          | no    |
+| Space Chaser (Taito, 1979)             | `SCHASER`  | `xpire run -m SCHASER ROMS/schaser`            | yes   |
+| Space Chaser, sets 2, 3 and 4          | `SCHASER`  | `xpire run -m SCHASER ROMS/schasera`           | yes   |
 
 <table>
   <tr>
@@ -108,7 +110,22 @@ directory is ignored by git), and run them like this:
     <td><img src="docs/screenshots/ozmawarsmr-game.png" width="224" alt="Ozma Wars mr bootleg, a game"></td>
     <td><img src="docs/screenshots/solfight-game.png" width="224" alt="Solar Fight, a game"></td>
   </tr>
+  <tr>
+    <th>Space Chaser</th><th></th><th></th><th></th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/schaser-attract.png" width="224" alt="Space Chaser, attract mode"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/schaser-game.png" width="224" alt="Space Chaser, a game"></td>
+  </tr>
 </table>
+
+Space Chaser has color RAM: the game paints each block of 8×4 pixels, on a
+blue background from a PROM (`rt06.ic2`). Its joystick moves in four
+directions (`↑` `↓` `←` `→`), `2` starts a game for two players, and it plays
+no sound yet. The sets 2, 3 and 4 are in `ROMS/schasera`, `ROMS/schaserb` and
+`ROMS/schaserc`.
 
 The screenshots are rendered by `make screenshots` from the ROMs in `ROMS/`.
 
@@ -171,6 +188,14 @@ On `XPIRE`, a program selects the background color with `OUT 07h`
 `0x8000-0xFFFF` mirror `0x0000-0x7FFF`). With color PROMs, each 8x8 block of
 video RAM takes its color from the PROM; bit 5 of port 5 selects the second
 map and bit 2 of port 3 turns the screen red (a single PROM serves both maps).
+
+`SCHASER` has ROM at `0x0000-0x1FFF` and `0x4000-0x47FF`, RAM at
+`0x2000-0x3FFF` and 2 KB of color RAM at `0xC000-0xDFFF`: the color of the
+video byte at `0x2000 + n` is at `0xC000 + n`, and bits 5 and 6 of `n` are not
+decoded, so a color covers 8×4 pixels. The background PROM paints each 8x8
+block blue, or green where port 5 bit 4 selects the field; port 5 bit 3 turns
+it off. Its inputs are active high: port 1 has the joystick, fire, the starts
+and the coin.
 
 ### Sound
 
