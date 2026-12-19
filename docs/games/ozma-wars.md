@@ -22,7 +22,11 @@ and color PROMs.
 | `0x2400–0x3FFF` | 7 KB | video RAM |
 | `0x4000–0x4FFF` | 4 KB | ROM (the board has room for 8 KB, `0x4000–0x5FFF`) |
 
-A15 is not decoded: `0x8000–0xFFFF` mirror `0x0000–0x7FFF`.
+The decoding is that of the Space Invaders board (see
+[address decoding and mirrors](space-invaders-board.md#address-decoding-and-mirrors)):
+A15 is not decoded, so `0x8000–0xFFFF` mirror `0x0000–0x7FFF`, and the RAM
+also answers at `0x6000–0x7FFF`. The extra ROM uses the second ROM area,
+`0x4000–0x5FFF`, which is empty on Space Invaders.
 
 The program builds an `OUT` instruction in RAM at `0x2001` and calls it,
 to write to a port computed at run time. The `ozmawars2` set uses it with
@@ -115,5 +119,8 @@ color at PROM address `(n >> 8 << 5) | (n & 0x1F)`: 32 rows of 32 blocks.
   the shift register, which the game never reads.
 - **Sound:** xpire plays the Space Invaders effects on ports 3 and 5, not
   Ozma Wars' own sounds.
+- **Mirrors:** xpire ignores A15 as the board does, but keeps
+  `0x6000–0x7FFF` as separate memory instead of a mirror of the RAM. The
+  game does not use it.
 - **Not emulated:** the DIP switches (all off), player 2, the cocktail
   flip and the watchdog.

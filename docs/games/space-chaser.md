@@ -25,8 +25,10 @@ From MAME's `schaser_map`:
 | `0x4000–0x47FF` | 2 KB | ROM (the map allows up to `0x5FFF`) |
 | `0xC000–0xDFFF` | 8 KB of addresses | color RAM: 2 KB with mirrors |
 
-Nothing else is mapped. Polaris, Lupin III and Indian Battle use the same
-memory map.
+Unlike the Space Invaders board, the 16 address lines are decoded: the
+RAM and the ROM have no mirrors, and nothing else is mapped (writes there
+are lost). The only mirrors are those of the color RAM. Polaris, Lupin III
+and Indian Battle use the same memory map.
 
 ### Color RAM
 

@@ -18,7 +18,17 @@ board.
 |---------|------|----------|
 | `0x0000–0x1FFF` | 8 KB | ROM: the program and the graphics |
 | `0x2000–0x23FF` | 1 KB | work RAM (variables, stack from `0x2400` down) |
+| `0x4000–0x5FFF` | 8 KB | second ROM area, empty |
+| `0x6000–0x7FFF` | 8 KB | mirror of the RAM |
+| `0x8000–0xFFFF` | 32 KB | mirror of `0x0000–0x7FFF` |
 | `0x2400–0x3FFF` | 7 KB | video RAM |
+
+The board decodes the addresses partially, so the RAM also answers at
+`0x6000–0x7FFF` and everything repeats from `0x8000` (see
+[address decoding and mirrors](space-invaders-board.md#address-decoding-and-mirrors)).
+The game does not use the mirrors: traced in xpire for 6000 frames, it
+never read or wrote above `0x3FFF`. The stack starts at `0x2400` (the
+program sets it with `LXI SP,2400h`) and grows down into the work RAM.
 
 The interrupt routines are at `0x0008` (`RST 1`, mid screen) and `0x0010`
 (`RST 2`, end of screen); the program starts at `0x0000`.
