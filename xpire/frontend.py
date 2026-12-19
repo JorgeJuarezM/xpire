@@ -15,6 +15,7 @@ import tkinter as tk
 from tkinter import ttk
 from typing import List, Optional
 
+from xpire import settings
 from xpire.games import FoundGame, find_games, run_command
 
 POLL_MS = 300
@@ -53,6 +54,9 @@ class Frontend:
         self.preview_image = None
         self.sound = tk.BooleanVar(value=True)
         self.debug = tk.BooleanVar(value=False)
+        self.fullscreen = tk.BooleanVar(value=False)
+        self.settings = settings.load()
+        self.scale = tk.StringVar(value=f"x{self.settings['scale']}")
 
         root.title("xpire")
         root.configure(background=BACKGROUND)
@@ -65,7 +69,7 @@ class Frontend:
         root.bind("<Escape>", lambda event: self.quit())
         root.protocol("WM_DELETE_WINDOW", self.quit)
         self.reload()
-        root.after(POLL_MS, self.poll)
+        self.poll_id = root.after(POLL_MS, self.poll)
 
     def _style(self) -> None:
         style = ttk.Style(self.root)
@@ -92,6 +96,25 @@ class Frontend:
             relief="flat",
         )
         style.map("Treeview.Heading", background=[("active", BACKGROUND)])
+        style.configure(
+            "TCombobox",
+            fieldbackground=PANEL,
+            background=SELECTED,
+            foreground=FOREGROUND,
+            arrowcolor=FOREGROUND,
+        )
+        style.map(
+            "TCombobox",
+            fieldbackground=[("readonly", PANEL)],
+            foreground=[("readonly", FOREGROUND)],
+            selectbackground=[("readonly", PANEL)],
+            selectforeground=[("readonly", FOREGROUND)],
+        )
+        self.root.option_add("*TCombobox*Listbox.background", PANEL)
+        self.root.option_add("*TCombobox*Listbox.foreground", FOREGROUND)
+        self.root.option_add("*TCombobox*Listbox.selectBackground", SELECTED)
+        self.root.option_add("*TCombobox*Listbox.selectForeground", ACCENT)
+        self.root.option_add("*TCombobox*Listbox.font", FONT)
 
     def _label(self, parent, text="", **options) -> tk.Label:
         options.setdefault("font", FONT)
@@ -125,6 +148,32 @@ class Frontend:
         self.status.pack(side="bottom", fill="x", padx=16, pady=(0, 12))
         self._label(root, HELP, fg=DIM).pack(side="bottom", fill="x", padx=16)
 
+        # A row of their own, under the list and the preview, so that the
+        # options never squeeze the preview.
+        controls = tk.Frame(root, bg=BACKGROUND)
+        controls.pack(side="bottom", fill="x", padx=16, pady=(4, 8))
+        self.play_button = tk.Button(
+            controls, text="Play", font=FONT, width=10, command=self.play
+        )
+        self.play_button.pack(side="left")
+        tk.Button(
+            controls, text="Reload", font=FONT, width=10, command=self.reload
+        ).pack(side="left", padx=8)
+        self._label(controls, "Size", fg=DIM).pack(side="left", padx=(8, 4))
+        scale = ttk.Combobox(
+            controls,
+            textvariable=self.scale,
+            values=[f"x{value}" for value in settings.SCALES],
+            state="readonly",
+            width=3,
+            font=FONT,
+        )
+        scale.pack(side="left")
+        scale.bind("<<ComboboxSelected>>", lambda event: self.save_scale())
+        self._check(controls, "Sound", self.sound).pack(side="left", padx=8)
+        self._check(controls, "Full screen", self.fullscreen).pack(side="left")
+        self._check(controls, "Debugger", self.debug).pack(side="left", padx=8)
+
         body = tk.Frame(root, bg=BACKGROUND)
         body.pack(fill="both", expand=True, padx=16, pady=6)
 
@@ -144,18 +193,6 @@ class Frontend:
         self.tree.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", lambda event: self.show_preview())
         self.tree.bind("<Double-1>", lambda event: self.play())
-
-        controls = tk.Frame(left, bg=BACKGROUND)
-        controls.pack(fill="x", pady=(10, 0))
-        self.play_button = tk.Button(
-            controls, text="Play", font=FONT, width=10, command=self.play
-        )
-        self.play_button.pack(side="left")
-        tk.Button(
-            controls, text="Reload", font=FONT, width=10, command=self.reload
-        ).pack(side="left", padx=8)
-        self._check(controls, "Sound", self.sound).pack(side="left", padx=8)
-        self._check(controls, "Debugger", self.debug).pack(side="left")
 
         right = tk.Frame(body, bg=BACKGROUND, width=300)
         right.pack(side="left", fill="y", padx=(16, 0))
@@ -229,13 +266,28 @@ class Frontend:
             return
         self.errors = tempfile.TemporaryFile()
         self.process = subprocess.Popen(
-            run_command(found, sound=self.sound.get(), debug=self.debug.get()),
+            run_command(
+                found,
+                sound=self.sound.get(),
+                debug=self.debug.get(),
+                fullscreen=self.fullscreen.get(),
+                scale=self.settings["scale"],
+            ),
             stdout=subprocess.DEVNULL,
             stderr=self.errors,
         )
         self.running = found
         self.play_button.configure(state="disabled")
         self.set_status(f"Running {found.game.title}…", ACCENT)
+
+    def save_scale(self) -> None:
+        """Remember the size of the window for the next runs."""
+        self.settings["scale"] = int(self.scale.get().lstrip("x"))
+        try:
+            settings.save(self.settings)
+        except OSError as error:
+            self.set_status(f"Could not save the settings: {error}", ERROR)
+        self.tree.focus_set()  # Enter plays again
 
     def poll(self) -> None:
         """Notice when the running game is closed."""
@@ -253,12 +305,13 @@ class Frontend:
                 detail = lines[-1] if lines else f"exit code {code}"
                 self.set_status(f"{title} stopped: {detail}", ERROR)
             self.errors.close()
-        self.root.after(POLL_MS, self.poll)
+        self.poll_id = self.root.after(POLL_MS, self.poll)
 
     def set_status(self, text: str, color: str = FOREGROUND) -> None:
         self.status.configure(text=text, fg=color)
 
     def quit(self) -> None:
+        self.root.after_cancel(self.poll_id)
         if self.process is not None and self.process.poll() is None:
             self.process.terminate()
         self.root.destroy()

@@ -17,6 +17,8 @@ xpire frontend --roms DIR     # the frontend, with the games in another folder
 xpire machines                # list the available machines
 xpire run path/to/rom         # run a ROM (default machine: SI)
 xpire run -m MACHINE path     # e.g. xpire run -m OZMAWARS ROMS/ozmawars
+xpire run --fullscreen path   # start in full screen
+xpire run --scale 2 path      # open the window at twice the real size
 ```
 
 `python -m xpire ...` works as well.
@@ -27,8 +29,12 @@ xpire run -m MACHINE path     # e.g. xpire run -m OZMAWARS ROMS/ozmawars
 `ROMS` folder of the current directory (or `--roms DIR`, or the `XPIRE_ROMS`
 environment variable). Each subfolder is recognized by its files, whatever its
 name; see [Supported games](#supported-games). Select a game and press `Enter`
-(or double-click, or `Play`) to run it in its own window, with or without
-sound and the debugger. `F5` reads the folder again.
+(or double-click, or `Play`) to run it in its own window. The options
+choose whether it runs with sound, in full screen and with the debugger, and
+`Size` sets the size of the game window: `x1` (the real size, the default),
+`x2` or `x4`; the frontend remembers
+it in `~/.config/xpire/settings.json` (`%APPDATA%\xpire` on Windows, or the
+`XPIRE_CONFIG` folder). `F5` reads the folder again.
 
 <img src="docs/screenshots/frontend.png" width="700" alt="The frontend">
 
@@ -44,6 +50,13 @@ Like the debugger, the frontend uses Tk and needs Tk 8.6 or newer (see
 | `←` / `→`      | move                            |
 | `Space`        | fire                            |
 | `D`            | open the [debugger](#debugger)  |
+| `F` / `F11`    | full screen on / off            |
+| `Esc`          | leave full screen               |
+
+The window opens at the real size of the game, the 224×256 pixels of the
+board (or `--scale` times it), and it can be resized: the game always fills it while keeping its
+proportions. In full screen it takes the whole height of the
+screen, with black bars at the sides. The frontend has a `Full screen` option.
 
 Insert the coin once the attract mode is on screen: a coin inserted while a
 game boots is not counted.

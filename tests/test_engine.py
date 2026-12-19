@@ -9,9 +9,17 @@ import pygame
 from faker import Faker
 
 from xpire import engine
-from xpire.engine import FramePacer, GameManager, GameScene
+from xpire.engine import FramePacer, GameManager, GameScene, fit
 
 fake = Faker()
+
+
+def setUpModule():
+    # The tests mock pygame.init and set_mode: there is no video system for
+    # the mouse cursor.
+    patcher = unittest.mock.patch("pygame.mouse.set_visible")
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 class MockScene:
@@ -239,3 +247,97 @@ class TestEngineTitle(unittest.TestCase):
     def test_window_title(self, mock_set_mode, mock_init, set_caption):
         GameManager(MockScene(pygame.Surface((10, 10))), title="xpire · SI · x.rom")
         set_caption.assert_called_once_with("xpire · SI · x.rom")
+
+
+class TestScaling(unittest.TestCase):
+    def test_fit_fills_the_height_of_a_wide_area(self):
+        self.assertEqual(fit((224, 256), (1920, 1080)), pygame.Rect(487, 0, 945, 1080))
+
+    def test_fit_fills_the_width_of_a_tall_area(self):
+        self.assertEqual(fit((224, 256), (448, 1000)), pygame.Rect(0, 244, 448, 512))
+
+    def test_fit_shrinks_too(self):
+        self.assertEqual(fit((224, 256), (112, 128)), pygame.Rect(0, 0, 112, 128))
+
+
+class TestFullscreen(unittest.TestCase):
+    def setUp(self):
+        patcher = unittest.mock.patch("pygame.display.set_mode")
+        self.set_mode = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.set_mode.side_effect = lambda size, flags=0: pygame.Surface(
+            size if size != (0, 0) else (1920, 1080)
+        )
+        patcher = unittest.mock.patch("pygame.init")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.frame = pygame.Surface((224, 256))
+        self.scene = DebuggableScene(self.frame)
+
+    def press(self, engine, key):
+        event = pygame.event.Event(pygame.KEYDOWN, key=key)
+        with unittest.mock.patch("pygame.event.get", return_value=[event]):
+            engine.handle_events()
+
+    def test_the_window_opens_at_the_real_size_and_is_resizable(self):
+        self.scene = DebuggableScene(pygame.Surface((240, 300)))
+        engine = GameManager(self.scene)
+        self.set_mode.assert_called_once_with((240, 300), pygame.RESIZABLE)
+        self.assertFalse(engine.fullscreen)
+
+    def test_scale_multiplies_the_real_size(self):
+        engine = GameManager(self.scene, scale=4)
+        self.set_mode.assert_called_once_with((896, 1024), pygame.RESIZABLE)
+        self.assertEqual(engine.window_size, (896, 1024))
+
+    def test_a_scene_without_frames_gets_the_default_window(self):
+        GameManager(MockScene(pygame.Surface((10, 10))))
+        self.set_mode.assert_called_once_with(engine.DEFAULT_FRAME, pygame.RESIZABLE)
+
+    def test_start_in_full_screen(self):
+        with unittest.mock.patch("pygame.mouse.set_visible") as set_visible:
+            engine = GameManager(self.scene, fullscreen=True)
+        self.set_mode.assert_called_once_with((0, 0), pygame.FULLSCREEN)
+        set_visible.assert_called_once_with(False)
+        self.assertTrue(engine.fullscreen)
+
+    def test_f_toggles_full_screen_and_back_to_the_last_window_size(self):
+        engine = GameManager(self.scene)
+        engine.screen = pygame.Surface((500, 600))  # resized by the user
+
+        self.press(engine, pygame.K_f)
+        self.assertTrue(engine.fullscreen)
+        self.set_mode.assert_called_with((0, 0), pygame.FULLSCREEN)
+
+        self.press(engine, pygame.K_F11)
+        self.assertFalse(engine.fullscreen)
+        self.set_mode.assert_called_with((500, 600), pygame.RESIZABLE)
+
+    def test_escape_leaves_full_screen_only(self):
+        engine = GameManager(self.scene, fullscreen=True)
+        self.press(engine, pygame.K_ESCAPE)
+        self.assertFalse(engine.fullscreen)
+
+        self.press(engine, pygame.K_ESCAPE)
+        self.assertFalse(engine.fullscreen)
+        self.assertEqual(self.set_mode.call_count, 2)
+
+    def test_draw_scales_the_frame_to_the_screen(self):
+        engine = GameManager(self.scene, fullscreen=True)
+        self.frame.fill((255, 0, 0))
+        with unittest.mock.patch("pygame.display.get_surface", return_value=None):
+            engine.draw(self.frame)
+
+        screen = engine.screen
+        self.assertEqual(screen.get_at((487, 0))[:3], (255, 0, 0))
+        self.assertEqual(screen.get_at((1431, 1079))[:3], (255, 0, 0))
+        self.assertEqual(screen.get_at((486, 500))[:3], (0, 0, 0))  # black bars
+        self.assertEqual(screen.get_at((1432, 500))[:3], (0, 0, 0))
+
+    def test_draw_in_a_window_uses_its_background(self):
+        manager = GameManager(self.scene)
+        window = pygame.Surface((1000, 768))
+        with unittest.mock.patch("pygame.display.get_surface", return_value=window):
+            manager.draw(self.frame)
+        self.assertIs(manager.screen, window)
+        self.assertEqual(window.get_at((0, 0))[:3], engine.BG_COLOR)

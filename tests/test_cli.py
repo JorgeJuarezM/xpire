@@ -130,6 +130,22 @@ class TestCli(unittest.TestCase):
         self.assertIn("frontend", result.output)
 
     @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_scale(self, game_manager):
+        self.invoke("run", self.rom)
+        self.assertEqual(game_manager.call_args.kwargs["scale"], 1)
+        self.invoke("run", "--scale", "4", self.rom)
+        self.assertEqual(game_manager.call_args.kwargs["scale"], 4)
+        result = self.invoke("run", "--scale", "0", self.rom)
+        self.assertEqual(result.exit_code, 2)
+
+    @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_fullscreen(self, game_manager):
+        self.invoke("run", self.rom)
+        self.assertFalse(game_manager.call_args.kwargs["fullscreen"])
+        self.invoke("run", "--fullscreen", self.rom)
+        self.assertTrue(game_manager.call_args.kwargs["fullscreen"])
+
+    @unittest.mock.patch("xpire.cli.GameManager")
     def test_run_debug(self, game_manager):
         result = self.invoke("run", "--debug", self.rom)
 
