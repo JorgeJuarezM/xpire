@@ -230,3 +230,12 @@ class TestEnginePacing(unittest.TestCase):
     def test_defaults_to_60_fps(self, mock_set_mode, mock_init):
         manager = GameManager(MockScene(pygame.Surface((10, 10))))
         self.assertAlmostEqual(manager.pacer.period, 1 / GameScene.FRAME_RATE)
+
+
+class TestEngineTitle(unittest.TestCase):
+    @unittest.mock.patch("pygame.display.set_caption")
+    @unittest.mock.patch("pygame.init")
+    @unittest.mock.patch("pygame.display.set_mode")
+    def test_window_title(self, mock_set_mode, mock_init, set_caption):
+        GameManager(MockScene(pygame.Surface((10, 10))), title="xpire · SI · x.rom")
+        set_caption.assert_called_once_with("xpire · SI · x.rom")

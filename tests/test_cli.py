@@ -92,6 +92,44 @@ class TestCli(unittest.TestCase):
         self.assertIsNone(scene.sound_board.player)
 
     @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_titles_the_window(self, game_manager):
+        self.invoke("run", "-m", "xpire", self.rom)
+        self.assertEqual(
+            game_manager.call_args.kwargs["title"], "xpire · XPIRE · rom.bin"
+        )
+
+    @unittest.mock.patch("xpire.frontend.main")
+    def test_without_a_command_it_opens_the_frontend(self, main):
+        result = self.invoke()
+        self.assertEqual(result.exit_code, 0, result.output)
+        main.assert_called_once_with(cli.DEFAULT_ROMS)
+
+    @unittest.mock.patch("xpire.frontend.main")
+    def test_frontend_with_another_roms_folder(self, main):
+        result = self.invoke("frontend", "--roms", self.directory.name)
+        self.assertEqual(result.exit_code, 0, result.output)
+        main.assert_called_once_with(self.directory.name)
+
+    @unittest.mock.patch("xpire.frontend.main")
+    def test_frontend_roms_folder_from_the_environment(self, main):
+        result = self.runner.invoke(
+            cli.xpire, ["frontend"], env={"XPIRE_ROMS": self.directory.name}
+        )
+        self.assertEqual(result.exit_code, 0, result.output)
+        main.assert_called_once_with(self.directory.name)
+
+    def test_frontend_without_tkinter(self):
+        with unittest.mock.patch.dict(sys.modules, {"xpire.frontend": None}):
+            result = self.invoke("frontend")
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn("The frontend needs tkinter", result.output)
+
+    def test_help_still_works(self):
+        result = self.invoke("--help")
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertIn("frontend", result.output)
+
+    @unittest.mock.patch("xpire.cli.GameManager")
     def test_run_debug(self, game_manager):
         result = self.invoke("run", "--debug", self.rom)
 
