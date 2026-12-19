@@ -73,7 +73,7 @@ class Debugger:
         if self.paused:
             return False
         scene = self.scene
-        if scene.line == 0 and not scene.line_started:
+        if not scene.frame_in_progress:
             scene.handle_events()  # once per frame, at its start
         hit = False
 

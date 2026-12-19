@@ -10,6 +10,8 @@ through the memory bus (``memory_bus``), and the machine decides which chip
 answers at each address by mapping its chips on the bus.
 """
 
+from typing import Callable
+
 import xpire.instructions.common as OPCodes
 from xpire.cpus.abstract import AbstractCPU
 from xpire.devices.bus import Bus
@@ -19,6 +21,9 @@ from xpire.flags import FlagsManager
 from xpire.instructions.manager import InstructionManager as manager
 from xpire.registers.intel_8080 import Registers
 from xpire.utils import join_bytes
+
+# RST 7: what the CPU reads from a data bus that nothing drives.
+RST_7 = 0xFF
 
 
 class CPU(AbstractCPU):
@@ -65,6 +70,16 @@ class CPU(AbstractCPU):
         self.interrupts_enabled = False
         self.halted = False
 
+        # The INT input, driven by the board (see xpire.devices.interrupt),
+        # and the board's answer to the acknowledge: the instruction it puts
+        # on the data bus. Without a board the data bus floats high, which
+        # reads as RST 7.
+        self.int_line = False
+        self.interrupt_acknowledge: Callable[[], int] = lambda: RST_7
+        # Cycle count right after the last EI: interrupts are only taken
+        # once the instruction that follows it has completed.
+        self.enabled_interrupts_at = -1
+
         self.flags = FlagsManager()
         self.bus = Bus()
 
@@ -79,7 +94,12 @@ class CPU(AbstractCPU):
         While the CPU is halted no instruction is fetched: the program counter
         does not change and only ``HALTED_STEP_CYCLES`` cycles elapse. The CPU
         leaves the halted state when an interrupt is accepted.
+
+        Before it, as the 8080 does between instructions, the CPU samples its
+        INT line and, if interrupts are enabled, takes the interrupt instead.
         """
+        if self.int_line and self.take_interrupt():
+            return
         if self.halted:
             self.cycles += self.HALTED_STEP_CYCLES
             return
@@ -94,6 +114,20 @@ class CPU(AbstractCPU):
         except KeyError:
             raise UnknownOpcode(opcode) from None
         handler(self, *registers)
+
+    def take_interrupt(self) -> bool:
+        """
+        Take the interrupt on the INT line, if interrupts are enabled: the
+        board answers the acknowledge with the instruction to execute (see
+        interrupt_acknowledge), which is executed. Interrupts enabled by the
+        instruction just executed (EI) are not yet active.
+
+        Returns:
+            True if the interrupt was taken.
+        """
+        if not self.interrupts_enabled or self.cycles == self.enabled_interrupts_at:
+            return False
+        return self.execute_interrupt(self.interrupt_acknowledge())
 
     def execute_interrupt(self, opcode: int) -> bool:
         """
