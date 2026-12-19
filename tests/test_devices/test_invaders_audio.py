@@ -28,6 +28,11 @@ class Board:
         return out
 
 
+def silent(samples):
+    """Within rounding of zero: far below a 16-bit step."""
+    return max(map(abs, samples)) < 1e-9
+
+
 def rms(samples):
     return math.sqrt(sum(v * v for v in samples) / len(samples))
 
@@ -37,7 +42,7 @@ class TestEffects(unittest.TestCase):
         self.board = Board()
 
     def test_silent_at_rest(self):
-        self.assertEqual(self.board.run(0.5), [0.0] * (RATE // 2))
+        self.assertTrue(silent(self.board.run(0.5)))
 
     def test_each_bit_sounds_its_effect_until_it_dies_away(self):
         effects = {
@@ -55,7 +60,7 @@ class TestEffects(unittest.TestCase):
                 sound = board.run(seconds, port_1, port_2)
                 self.assertGreater(rms(sound), 0.005)
                 board.run(3.0)  # off: it dies away
-                self.assertEqual(board.run(0.1), [0.0] * 2400)
+                self.assertTrue(silent(board.run(0.1)))
 
     def test_the_amplifier_off_mutes_everything(self):
         self.assertEqual(self.board.run(0.3, 0x01 | 0x02 | 0x04, 0x01), [0.0] * 7200)
@@ -105,34 +110,31 @@ class TestEffects(unittest.TestCase):
 
 
 class TestWork(unittest.TestCase):
-    def setUp(self):
-        self.board = Board()
-        self.audio = self.board.audio
+    def test_every_circuit_runs_while_off(self):
+        # As on the board: an effect that is off keeps moving, so how it
+        # starts again depends on where it was.
+        board = Board()
+        audio = board.audio
+        with (
+            unittest.mock.patch.object(
+                audio.noise, "render", wraps=audio.noise.render
+            ) as noise,
+            unittest.mock.patch.object(
+                audio.saucer, "render", wraps=audio.saucer.render
+            ) as saucer,
+        ):
+            board.run(0.1, AMP)
+        noise.assert_called()
+        saucer.assert_called()
 
-    def test_nothing_is_computed_while_quiet(self):
-        with unittest.mock.patch.object(self.audio.mixer, "render") as mixer:
-            self.assertEqual(self.audio.render(CHUNK), [])
-        mixer.assert_not_called()
-
-    def test_only_the_effects_that_sound_are_computed(self):
-        self.board.run(0.1, AMP, 0x01)
-        self.assertIsNone(self.audio.fleet.resting)
-        self.assertIsNotNone(self.audio.missile.resting)
-        self.assertIsNotNone(self.audio.saucer_hit.resting)
-
-    def test_the_noise_runs_only_for_the_missile_and_the_explosion(self):
+    def test_the_amplifier_off_still_runs_the_circuits(self):
+        board = Board()
+        board.ports.port_1 = 0x02  # a missile, the amplifier off
         with unittest.mock.patch.object(
-            self.audio.noise, "render", wraps=self.audio.noise.render
-        ) as noise:
-            self.board.run(0.1, AMP, 0x01)
-            noise.assert_not_called()
-            self.board.run(0.1, AMP | 0x04)
-            noise.assert_called()
-
-    def test_an_effect_wakes_from_rest(self):
-        self.assertIsNotNone(self.audio.explosion.resting)
-        self.board.run(0.02, AMP | 0x04)
-        self.assertIsNone(self.audio.explosion.resting)
+            board.audio.mixer, "render", wraps=board.audio.mixer.render
+        ) as mixer:
+            self.assertEqual(board.audio.render(CHUNK), [])
+        mixer.assert_called()
 
 
 class TestTheBoard(unittest.TestCase):
