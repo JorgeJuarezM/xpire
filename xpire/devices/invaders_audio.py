@@ -7,7 +7,7 @@ analog circuit, built here from the blocks of xpire.devices.discrete with
 the values of its components, and the program switches them with the bits
 of output ports 3 and 5:
 
-    port 3  bit 0  saucer (SN76477, not here yet)
+    port 3  bit 0  saucer (an SN76477 chip)
             bit 1  missile (the player's shot)
             bit 2  explosion (the player hit)
             bit 3  invader hit
@@ -17,12 +17,15 @@ of output ports 3 and 5:
             bit 4  saucer hit
 
 The noise generator is shared by the missile and the explosion, and a
-mixer adds the six effects for the amplifier.
+mixer adds the six effects for the amplifier. The saucer is an SN76477
+chip (xpire.devices.sn76477), set up by its components as MAME does.
 
 ``InvadersAudio`` is a source of the board's speaker. The ports do not
 change while it renders (the speaker renders up to each write before it
 happens), so they are read once per buffer. An effect that is off and has
-settled is not computed: its output is constant, its resting voltage.
+settled is not computed: its output is constant, its resting voltage. The
+SN76477 is not computed while disabled: its output stays at its centre (its
+oscillators, free running on the board, resume where they were).
 """
 
 from typing import List, Optional
@@ -43,12 +46,14 @@ from xpire.devices.discrete import (
     Timer555Astable,
     TriggeredVCA,
 )
+from xpire.devices.sn76477 import SN76477
 
 K = 1e3
 M = 1e6
 U = 1e-6
 P = 1e-12
 
+SAUCER_BIT = 0x01
 MISSILE_BIT = 0x02
 EXPLOSION_BIT = 0x04
 INVADER_HIT_BIT = 0x08
@@ -58,9 +63,10 @@ FLEET_BITS = 0x0F
 SAUCER_HIT_BIT = 0x10
 
 # MAME's DISCRETE_OUTPUT gain (volts to 16-bit samples) and the route of
-# the circuits to the speaker.
+# the circuits and of the SN76477 to the speaker.
 OUTPUT_GAIN = 2500 * 0.5
 FULL_SCALE = 32768
+SAUCER_GAIN = 0.5
 
 # An effect is at rest when, while off, its output moves less than this in
 # a buffer (volts).
@@ -334,11 +340,35 @@ class InvadersAudio:
             r_f=100 * K,  # R105
             c_amp=0.1 * U,  # C45
         )
+        self.saucer = SN76477(
+            rate,
+            noise_clock_res=0,
+            noise_filter_res=0,
+            noise_filter_cap=0,
+            decay_res=0,
+            attack_decay_cap=0,
+            attack_res=100 * K,
+            amplitude_res=56 * K,
+            feedback_res=10 * K,
+            vco_voltage=0,
+            vco_cap=0.1 * U,
+            vco_res=8.2 * K,
+            pitch_voltage=5.0,
+            slf_cap=1 * U,
+            slf_res=120 * K,
+            one_shot_cap=0,
+            one_shot_res=0,
+            vco_mode=1,
+            mixer=(0, 0, 0),  # the VCO alone
+            envelope=(1, 0),  # the one-shot
+            enable=1,  # disabled
+        )
         self.quiet = False
 
     def render(self, count: int) -> List[float]:
         port_1 = self.sound_board.port_1
         port_2 = self.sound_board.port_2
+        self.saucer.enable_w(0 if port_1 & SAUCER_BIT else 1)  # active low
         self.saucer_hit.enable = 12.0 if port_2 & SAUCER_HIT_BIT else 0.0
         self.fleet.data = port_2 & FLEET_BITS
         self.bonus.enable = 1 if port_1 & BONUS_BIT else 0
@@ -359,12 +389,15 @@ class InvadersAudio:
             self.explosion.output(count, explosion_on, noise),
             self.missile.output(count, missile_on, noise),
         ]
+        saucer = None if self.saucer.enable else self.saucer.render(count)
         resting = not any(isinstance(signal, list) for signal in inputs)
-        if resting and self.quiet:
+        if resting and self.quiet and saucer is None:
             return []  # nothing sounds and the mixer has settled
         mix = self.mixer.render(count, *inputs)
         self.quiet = resting and max(map(abs, mix)) < QUIET_LEVEL
         if not port_1 & AMP_ENABLE_BIT:
             return []  # the amplifier is off: silence
         scale = OUTPUT_GAIN / FULL_SCALE
-        return [v * scale for v in mix]
+        if saucer is None:
+            return [v * scale for v in mix]
+        return [v * scale + s * SAUCER_GAIN for v, s in zip(mix, saucer)]

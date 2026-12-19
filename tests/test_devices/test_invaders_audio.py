@@ -47,6 +47,7 @@ class TestEffects(unittest.TestCase):
             "bonus base": (AMP | 0x10, 0, 0.5),
             "fleet": (AMP, 0x01, 0.1),
             "saucer hit": (AMP, 0x10, 0.3),
+            "saucer": (AMP | 0x01, 0, 0.3),
         }
         for name, (port_1, port_2, seconds) in effects.items():
             with self.subTest(effect=name):
@@ -57,7 +58,28 @@ class TestEffects(unittest.TestCase):
                 self.assertEqual(board.run(0.1), [0.0] * 2400)
 
     def test_the_amplifier_off_mutes_everything(self):
-        self.assertEqual(self.board.run(0.3, 0x02 | 0x04, 0x01), [0.0] * 7200)
+        self.assertEqual(self.board.run(0.3, 0x01 | 0x02 | 0x04, 0x01), [0.0] * 7200)
+
+    def test_the_saucer_is_the_sn76477_at_half_volume(self):
+        # The chip's high and low levels (amplitude 56k, feedback 10k),
+        # routed at 0.5 as in MAME; the circuits rest meanwhile.
+        sound = Board().run(0.2, AMP | 0x01)
+        peak = 3.818 * 10 / 56 + 0.03
+        span = 2.57 - 0.715
+        high = (2.57 + peak * 1.00 - 0.715) / span - 1
+        low = (2.57 - peak * 0.85 - 0.715) / span - 1
+        # Within a 16-bit step: the discrete mixer adds its tiny residue.
+        self.assertAlmostEqual(max(sound), 0.5 * high, places=5)
+        self.assertAlmostEqual(min(sound), 0.5 * low, places=5)
+
+    def test_the_saucer_sweeps_about_seven_times_a_second(self):
+        sound = Board().run(1.0, AMP | 0x01)
+        windows = [sound[n : n + 240] for n in range(0, RATE, 240)]
+        crossings = [sum(1 for a, b in zip(w, w[1:]) if a < 0 <= b) for w in windows]
+        # Fast and slow in turn: count the slow stretches.
+        slow = [c <= sorted(crossings)[len(crossings) // 4] for c in crossings]
+        stretches = sum(1 for a, b in zip(slow, slow[1:]) if not a and b)
+        self.assertIn(stretches, range(6, 9))
 
     def test_fleet_notes_follow_the_555_formula(self):
         # F3: R1 chosen by the bits, R2 = 75k, C = 0.1 uF, charging towards
