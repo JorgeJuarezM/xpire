@@ -1,0 +1,185 @@
+# The Space Invaders board
+
+Taito designed it for Space Invaders (1978) and Midway built it in the
+United States. It was one of the first arcade boards with a microprocessor
+and a framebuffer instead of hardwired logic, and many games of 1978–1980
+reused it with small changes: more ROM, color, other sound. Every game in
+this folder runs on it.
+
+## Overview
+
+| Part | What it is |
+|------|------------|
+| CPU | Intel 8080A at 1.9968 MHz |
+| Master clock | 19.968 MHz crystal: CPU = ÷10, pixel clock = ÷4 (4.992 MHz) |
+| ROM | 8 KB at `0x0000–0x1FFF` (4 × 2 KB or 8 × 1 KB chips) |
+| RAM | 8 KB at `0x2000–0x3FFF`: 1 KB of work RAM, 7 KB of video RAM |
+| Video | 1 bit per pixel, 256 × 224 visible, monitor rotated 90° |
+| Interrupts | two per frame, `RST 1` and `RST 2`, from the video counters |
+| Shift register | MB14241 (or 74xx logic): shifts 16 bits for the sprites |
+| Sound | analog (discrete) circuits and an SN76477, switched by output ports |
+| Watchdog | resets the CPU if the program stops writing to it |
+
+## Timing
+
+The video hardware counts pixels and lines; the CPU runs from the same
+crystal, so a line always lasts the same number of CPU cycles.
+
+| | Value |
+|---|---|
+| Pixel clock | 19.968 MHz ÷ 4 = 4.992 MHz |
+| Line | 320 pixel clocks (256 visible + 64 of horizontal blank) = **128 CPU cycles** |
+| Frame | 262 lines (224 visible + 38 of vertical blank) = **33,536 CPU cycles** |
+| Frame rate | 4.992 MHz ÷ 320 ÷ 262 = **59.54 Hz** |
+| Horizontal | blank from H = 256, sync 272–288, total 320 |
+| Vertical | blank from V = 224, total 262 |
+
+Every instruction of the 8080 takes the cycles of the datasheet (4 to 18;
+a conditional `CALL` takes 11 when it is not taken and 17 when it is), so the
+program runs exactly as fast as on the board.
+
+## Memory map
+
+```
+0x0000-0x1FFF  ROM      program (read only; writes are ignored)
+0x2000-0x23FF  RAM      work RAM: variables and the stack
+0x2400-0x3FFF  RAM      video RAM: 224 lines × 32 bytes
+```
+
+### Address decoding and mirrors
+
+The board does not look at all 16 address lines: it decodes only what it
+needs to tell its chips apart, which takes fewer logic chips. As a result,
+the same RAM or ROM answers at several addresses, its *mirrors*.
+
+MAME describes the decoding of the Midway board like this (15 bits, A15 is
+not connected):
+
+```
+A14 A13 A12 ... A0
+ x   0   x  ... x    ROM (A14 selects the first or the second 8 KB)
+ -   1   x  ... x    RAM (A14 is ignored)
+```
+
+- **A15** is not decoded: `0x8000–0xFFFF` is a copy of `0x0000–0x7FFF`.
+- **A13** chooses between ROM (0) and RAM (1).
+- **A14** chooses the ROM area for ROM, and is ignored for RAM.
+
+| Address | What answers |
+|---------|--------------|
+| `0x0000–0x1FFF` | ROM |
+| `0x2000–0x3FFF` | RAM |
+| `0x4000–0x5FFF` | second ROM area: empty on Space Invaders, used by the games with more ROM |
+| `0x6000–0x7FFF` | the RAM again: `0x6400` is the same byte as `0x2400` |
+| `0x8000–0xFFFF` | all of the above again |
+
+A write to a mirror changes the real byte: writing to `0x6400` lights the
+same pixels as writing to `0x2400`, and a stack that grew below `0x2000`
+would land in the ROM area, where writes are lost. Writes to ROM are always
+ignored.
+
+The game does not need the mirrors: in 6000 frames of Space Invaders
+(attract mode and a game), traced in xpire, the program never read or
+wrote above `0x3FFF`, and the stack never went below `0x23FE`. A program
+with a bug, or another game on the board, could use them, and an emulator
+that maps them behaves as the board in that case.
+
+Each game that changes the board changes this decoding: see its document.
+
+There is no bank switching on these boards: the whole program is always
+visible to the CPU.
+
+## Video
+
+- **Framebuffer.** The video RAM starts at `0x2400`. Each line of the
+  picture is 32 bytes = 256 pixels; **bit 0 is the first pixel** of each
+  byte. 224 lines × 32 bytes = 7 KB (`0x2400–0x3FFF`). The lines of the
+  first 1 KB (`0x2000–0x23FF`) fall in the vertical blank and are never
+  shown, so the program uses that memory as work RAM.
+- **Rotated monitor.** The monitor is mounted turned 90° (MAME's `ROT270`):
+  each line of video RAM is a column of the screen, drawn from bottom to
+  top, and the first line is the left column. The player sees a vertical
+  screen of 224 × 256.
+- **Black and white.** The board only knows lit and dark pixels. Space
+  Invaders gets its colors from strips of colored cellophane stuck on the
+  screen; the color boards of other games add PROMs or RAM (see each game).
+
+## Interrupts
+
+Two interrupts per frame tell the program where the beam is, so that it
+can redraw the half of the screen that is not being drawn at that moment.
+
+A D flip-flop raises the CPU's INT line when the vertical counter reaches
+two values; the interrupt vector (the instruction the CPU executes) comes
+from bit 6 of that counter: `0xC7 | (64V << 4) | (!64V << 3)`.
+
+| When | Vertical counter | Line | Vector |
+|------|------------------|------|--------|
+| middle of the screen | `0x80`, not in blank | 96 | `RST 1` (`0xCF`, calls `0x0008`) |
+| end of the screen | `0xDA`, in vertical blank | 224 | `RST 2` (`0xD7`, calls `0x0010`) |
+
+So the interrupts come 128 lines (16,384 cycles) and 134 lines (17,152
+cycles) apart. The CPU only takes them with interrupts enabled (`EI`);
+taking one costs 11 cycles and disables them again.
+
+## Shift register
+
+To draw a sprite at any horizontal position, its bytes have to be shifted
+by 0 to 7 bits, which is slow on an 8080. The board does it in hardware
+with a Fujitsu MB14241 (on the Midway boards, 74xx logic that does the
+same):
+
+| Port | Direction | Effect |
+|------|-----------|--------|
+| 2 | write | shift amount (bits 0–2) |
+| 4 | write | data: the register becomes `(data << 8) \| (register >> 8)` |
+| 3 | read | result: `(register << amount) >> 8`, 8 bits |
+
+Writing two bytes to port 4 loads 16 bits; reading port 3 returns the
+upper byte shifted left by the amount. Some games, and some bootleg boards,
+do not use it.
+
+## Inputs and outputs
+
+The 8080 addresses 256 I/O ports, but the board decodes only the low
+3 bits of the port number. Typically:
+
+| Port | Read | Write |
+|------|------|-------|
+| 0 | `IN0`: DIP switches or unused | – |
+| 1 | `IN1`: coin, starts, player 1 | – |
+| 2 | `IN2`: DIP switches, player 2 | shift amount |
+| 3 | shift result | sound 1 |
+| 4 | – | shift data |
+| 5 | – | sound 2 |
+| 6 | – | watchdog |
+
+The meaning of each bit changes from game to game: see each document.
+
+## Sound
+
+There is no sound processor: each effect is an analog circuit (discrete
+components, and an SN76477 sound chip for the saucer of Space Invaders),
+and the program switches them on and off with the bits of output ports 3
+and 5. Each game has its own sound board.
+
+## Watchdog
+
+A counter clocked by the vertical blank resets the CPU after 255 frames
+(about 4.3 seconds) unless the program writes to the watchdog port. A
+program that hangs restarts by itself.
+
+## In xpire
+
+- `xpire/scenes/space_invaders.py` emulates the board: 33,536 cycles per
+  frame in lines of 128, the interrupts at the start of lines 96 and 224,
+  the shift register (`xpire/devices/device.py`, `Shifter`) and the
+  framebuffer, drawn line by line as the beam would.
+- The window shows the frames at 59.54 Hz (`xpire/engine.py`, `FramePacer`)
+  and rotates the picture as the monitor was.
+- The `SI` machine ignores A14 and A15 (addresses are masked with `0x3FFF`):
+  `0x4000–0xFFFF` mirror `0x0000–0x3FFF`, so the RAM mirror at
+  `0x6000–0x7FFF` is as on the board. One difference: `0x4000–0x5FFF`, the
+  empty second ROM area, reads as a copy of the ROM instead of an empty
+  socket. Writes to the ROM are ignored.
+- The watchdog is not emulated: writes to port 6 are ignored.
