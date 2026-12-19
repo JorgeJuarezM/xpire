@@ -285,6 +285,11 @@ class TestFullscreen(unittest.TestCase):
         self.set_mode.assert_called_once_with((240, 300), pygame.RESIZABLE)
         self.assertFalse(engine.fullscreen)
 
+    def test_scale_multiplies_the_real_size(self):
+        engine = GameManager(self.scene, scale=4)
+        self.set_mode.assert_called_once_with((896, 1024), pygame.RESIZABLE)
+        self.assertEqual(engine.window_size, (896, 1024))
+
     def test_a_scene_without_frames_gets_the_default_window(self):
         GameManager(MockScene(pygame.Surface((10, 10))))
         self.set_mode.assert_called_once_with(engine.DEFAULT_FRAME, pygame.RESIZABLE)

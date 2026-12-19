@@ -99,7 +99,11 @@ def find_games(roms: str) -> List[FoundGame]:
 
 
 def run_command(
-    found: FoundGame, sound: bool = True, debug: bool = False, fullscreen: bool = False
+    found: FoundGame,
+    sound: bool = True,
+    debug: bool = False,
+    fullscreen: bool = False,
+    scale: int = 1,
 ) -> List[str]:
     """The command that runs a game in its own process."""
     command = [sys.executable, "-m", "xpire", "run", "--machine", found.game.machine]
@@ -108,5 +112,6 @@ def run_command(
         command.append("--debug")
     if fullscreen:
         command.append("--fullscreen")
+    command += ["--scale", str(scale)]
     command.append(found.path)
     return command
