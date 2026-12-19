@@ -9,7 +9,7 @@ import pygame
 from faker import Faker
 
 from xpire import engine
-from xpire.engine import FramePacer, GameManager, GameScene, fit
+from xpire.engine import BG_COLOR, FramePacer, GameManager, GameScene, fit
 
 fake = Faker()
 
@@ -341,3 +341,63 @@ class TestFullscreen(unittest.TestCase):
             manager.draw(self.frame)
         self.assertIs(manager.screen, window)
         self.assertEqual(window.get_at((0, 0))[:3], engine.BG_COLOR)
+
+
+class CanvasScene(DebuggableScene):
+    """A scene whose canvas takes the proportions it is given."""
+
+    def __init__(self):
+        super().__init__(pygame.Surface((394, 256)))
+        self.aspects = []
+
+    def set_display_aspect(self, aspect):
+        self.aspects.append(aspect)
+        width, height = aspect
+        self.surface = pygame.Surface((round(256 * width / height), 256))
+
+
+class TestDisplayAspect(unittest.TestCase):
+    def setUp(self):
+        for target, value in (
+            ("pygame.display.get_desktop_sizes", [(1800, 1169)]),
+            ("pygame.init", None),
+        ):
+            patcher = unittest.mock.patch(target, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = unittest.mock.patch("pygame.display.set_mode")
+        self.set_mode = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.set_mode.side_effect = lambda size, flags=0: pygame.Surface(size)
+        self.scene = CanvasScene()
+        self.engine = GameManager(self.scene)
+
+    def draw(self, window_size):
+        window = pygame.Surface(window_size)
+        with unittest.mock.patch("pygame.display.get_surface", return_value=window):
+            self.engine.draw(self.scene.get_frame())
+        return window
+
+    def test_the_window_opens_with_the_aspect_of_the_screen(self):
+        self.assertEqual(self.scene.aspects, [(1800, 1169)])
+        self.assertEqual(self.engine.window_size, (394, 256))
+
+    def test_a_resized_window_gets_a_canvas_of_its_proportions(self):
+        window = self.draw((600, 600))
+        self.assertEqual(self.scene.aspects[-1], (600, 600))
+        self.assertEqual(self.scene.get_frame().get_size(), (256, 256))
+        # The canvas fills the window: no bars of the background.
+        self.assertNotEqual(window.get_at((300, 0))[:3], BG_COLOR)
+        self.assertNotEqual(window.get_at((0, 300))[:3], BG_COLOR)
+
+    def test_the_canvas_changes_only_when_the_size_does(self):
+        self.draw((600, 600))
+        self.draw((600, 600))
+        self.assertEqual(self.scene.aspects, [(1800, 1169), (600, 600)])
+
+    def test_a_scene_without_a_canvas_keeps_its_bars(self):
+        engine = GameManager(DebuggableScene(pygame.Surface((224, 256))))
+        window = pygame.Surface((600, 256))
+        with unittest.mock.patch("pygame.display.get_surface", return_value=window):
+            engine.draw(pygame.Surface((224, 256)))
+        self.assertEqual(window.get_at((0, 0))[:3], BG_COLOR)

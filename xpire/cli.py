@@ -146,7 +146,10 @@ def machines() -> None:
     type=click.IntRange(1, 8),
     default=1,
     show_default=True,
-    help="Size of the window: 1 is the real size of the game (224x256 pixels).",
+    help=(
+        "Size of the window: 1 is the real size of the game (224x256 pixels)"
+        " and its border, which gives it the proportions of the screen."
+    ),
 )
 @click.option(
     "--fullscreen",

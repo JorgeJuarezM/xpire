@@ -91,6 +91,11 @@ class GameManager:
         self.scene = scene
         self.clock = pygame.time.Clock()  # measures the fps (debug info)
         self.pacer = FramePacer(getattr(scene, "FRAME_RATE", GameScene.FRAME_RATE))
+        # The size the scene's canvas was made for (see fit_canvas).
+        self.canvas_area = None
+        if hasattr(scene, "set_display_aspect"):
+            # The window opens with the proportions of the screen.
+            self.fit_canvas(pygame.display.get_desktop_sizes()[0])
         width, height = self.first_window_size()
         self.window_size = (width * scale, height * scale)
         self.fullscreen = fullscreen
@@ -172,12 +177,33 @@ class GameManager:
         )
         self.screen.blit(time_surface, (30, 50 + offset))
 
+    def fit_canvas(self, area: Tuple[int, int]) -> bool:
+        """
+        Give the scene's canvas the proportions of ``area``, if the scene
+        can (a border fills the rest) and they changed. Returns True if the
+        canvas changed.
+        """
+        set_display_aspect = getattr(self.scene, "set_display_aspect", None)
+        if set_display_aspect is None or area == self.canvas_area:
+            return False
+        self.canvas_area = area
+        set_display_aspect(area)
+        return True
+
     def draw(self, frame: Surface) -> None:
         """Draw the frame as large as the window or screen allows."""
         self.screen = pygame.display.get_surface() or self.screen
-        # Black bars around the game in full screen, as on a cabinet.
+        size = self.screen.get_size()
+        if self.fit_canvas(size):
+            # Resized: the canvas takes the new proportions, so the border
+            # fills the window or the screen.
+            frame = self.scene.get_frame()
+        # Black bars around the game in full screen, as on a cabinet, if
+        # the scene has no border to fill them.
         self.screen.fill(FULLSCREEN_COLOR if self.fullscreen else BG_COLOR)
-        rect = fit(frame.get_size(), self.screen.get_size())
+        rect = fit(frame.get_size(), size)
+        if self.canvas_area is not None:
+            rect = self.screen.get_rect()  # the canvas has its proportions
         self.screen.blit(pygame.transform.scale(frame, rect.size), rect)
 
     def start(self):
