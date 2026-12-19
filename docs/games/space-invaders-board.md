@@ -239,7 +239,9 @@ program that hangs restarts by itself.
   components (`xpire/devices/discrete.py`), as MAME's discrete sound system
   models them: the noise generator, the missile, the explosion, the invader
   hit, the bonus base, the fleet's four notes, the saucer hit and the
-  mixer. An effect that is off and has settled is not computed. The flying
+  mixer. Every circuit runs all the time, as on the board: where an
+  effect's oscillators and capacitors are when it is switched on shapes
+  how it starts. The flying
   saucer comes from its SN76477 chip (`xpire/devices/sn76477.py`), set up
   by its resistors and capacitors as in MAME: its SLF sweeps its VCO about
   seven times a second.

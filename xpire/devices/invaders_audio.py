@@ -22,13 +22,13 @@ chip (xpire.devices.sn76477), set up by its components as MAME does.
 
 ``InvadersAudio`` is a source of the board's speaker. The ports do not
 change while it renders (the speaker renders up to each write before it
-happens), so they are read once per buffer. An effect that is off and has
-settled is not computed: its output is constant, its resting voltage. The
-SN76477 is not computed while disabled: its output stays at its centre (its
-oscillators, free running on the board, resume where they were).
+happens), so they are read once per buffer. Every circuit runs all the
+time, as on the board: an effect that is off still has its oscillators,
+noise and capacitors moving, and where they are when it is switched on
+again shapes how it starts.
 """
 
-from typing import List, Optional
+from typing import List
 
 from xpire.devices.discrete import (
     NORTON_VBE,
@@ -41,7 +41,6 @@ from xpire.devices.discrete import (
     OpAmpMixer,
     ParallelResistors,
     RCFilter,
-    Signal,
     SquareWave,
     Timer555Astable,
     TriggeredVCA,
@@ -68,47 +67,11 @@ OUTPUT_GAIN = 2500 * 0.5
 FULL_SCALE = 32768
 SAUCER_GAIN = 0.5
 
-# An effect is at rest when, while off, its output moves less than this in
-# a buffer (volts).
-REST_SPREAD = 1e-4
-# The board is quiet when every effect rests and the mix is below this
-# (volts, well under a 16-bit step).
-QUIET_LEVEL = 1e-3
 
-
-class Effect:
-    """
-    One effect's circuit, from its input to the mixer. It is computed only
-    while it is on or still sounding; once it is off and settled its output
-    is its resting voltage, until it is switched on again.
-    """
-
-    def __init__(self) -> None:
-        self.resting: Optional[float] = None
-
-    def active(self, on: bool) -> bool:
-        """Whether it must be computed: it is on, or still settling."""
-        return on or self.resting is None
-
-    def output(self, count: int, on: bool, *inputs) -> Signal:
-        if on:
-            self.resting = None
-        elif self.resting is not None:
-            return self.resting
-        out = self.render(count, *inputs)
-        if not on and max(out) - min(out) < REST_SPREAD:
-            self.resting = out[-1]
-        return out
-
-    def render(self, count: int, *inputs) -> List[float]:  # pragma: no cover
-        raise NotImplementedError
-
-
-class SaucerHit(Effect):
+class SaucerHit:
     """IC B3 integrates the enable, which gates IC A4's VCO through B3."""
 
     def __init__(self, rate: int) -> None:
-        super().__init__()
         self.enable = 0.0
         self.envelope = NortonAmp(rate, r2=100 * K, r3=1 * M, c=1 * U)  # B3 9
         self.osc = NortonOscillator(  # A4 5
@@ -127,14 +90,13 @@ class SaucerHit(Effect):
         return self.amp.render(count, vco, envelope)
 
 
-class Fleet(Effect):
+class Fleet:
     """
     IC F3, a 555 whose charge resistor is chosen by the four fleet bits
     (R126 + R127, R128, R129, R130), through two RC filters.
     """
 
     def __init__(self, rate: int) -> None:
-        super().__init__()
         self.data = 0
         self.resistors = ParallelResistors([20 * K + 20 * K, 68 * K, 82 * K, 100 * K])
         self.timer = Timer555Astable(
@@ -155,11 +117,10 @@ class Fleet(Effect):
         return self.filter2.render(count, self.filter1.render(count, out))
 
 
-class BonusBase(Effect):
+class BonusBase:
     """IC F4, a 555 at about 7 Hz, gates a 480 Hz tone (IC F3, an AND)."""
 
     def __init__(self, rate: int) -> None:
-        super().__init__()
         self.enable = 0
         self.timer = Timer555Astable(rate, r2=47 * K, c=1 * U, v_pos=5)
         self.tone = SquareWave(rate, 480, amplitude=1, duty=50, bias=0.5)
@@ -172,14 +133,13 @@ class BonusBase(Effect):
         return [TTL_HIGH if t and s else 0.0 for t, s in zip(timer, tone)]
 
 
-class InvaderHit(Effect):
+class InvaderHit:
     """
     IC D3's one-shot sets the envelope (D3 10), which gates the VCO of IC
     B4, swept by its slow oscillator, through D3 4.
     """
 
     def __init__(self, rate: int) -> None:
-        super().__init__()
         self.trigger = 0.0
         self.one_shot = NortonOneShot(  # D3 9
             rate,
@@ -209,7 +169,7 @@ class InvaderHit(Effect):
         return self.amp.render(count, vco, envelope)
 
 
-class Missile(Effect):
+class Missile:
     """
     The player's shot: IC B3's one-shot and envelope (B3 4, B3 5), past
     diode D1, sweep the VCO of IC C1, which the noise jitters; IC A3 mixes
@@ -217,7 +177,6 @@ class Missile(Effect):
     """
 
     def __init__(self, rate: int) -> None:
-        super().__init__()
         self.trigger = 0.0
         self.one_shot = NortonOneShot(  # B3 4
             rate,
@@ -271,14 +230,13 @@ class Missile(Effect):
         return self.vca.render(count, self.trigger, self.amp.render(count, vco, sweep))
 
 
-class Explosion(Effect):
+class Explosion:
     """
     The player hit: IC D2's one-shot (D2 10) opens its VCA (D2 4) on the
     noise, through two RC filters (R84, C27; R85, C28).
     """
 
     def __init__(self, rate: int) -> None:
-        super().__init__()
         self.trigger = 0.0
         self.one_shot = NortonOneShot(  # D2 10
             rate,
@@ -363,7 +321,6 @@ class InvadersAudio:
             envelope=(1, 0),  # the one-shot
             enable=1,  # disabled
         )
-        self.quiet = False
 
     def render(self, count: int) -> List[float]:
         port_1 = self.sound_board.port_1
@@ -376,28 +333,18 @@ class InvadersAudio:
         self.explosion.trigger = 5.0 if port_1 & EXPLOSION_BIT else 0.0
         self.missile.trigger = 5.0 if port_1 & MISSILE_BIT else 0.0
 
-        explosion_on = bool(self.explosion.trigger)
-        missile_on = bool(self.missile.trigger)
-        noise = None
-        if self.explosion.active(explosion_on) or self.missile.active(missile_on):
-            noise = self.noise.render(count)
-        inputs = [
-            self.saucer_hit.output(count, bool(self.saucer_hit.enable)),
-            self.fleet.output(count, bool(self.fleet.data)),
-            self.bonus.output(count, bool(self.bonus.enable)),
-            self.invader_hit.output(count, bool(self.invader_hit.trigger)),
-            self.explosion.output(count, explosion_on, noise),
-            self.missile.output(count, missile_on, noise),
-        ]
-        saucer = None if self.saucer.enable else self.saucer.render(count)
-        resting = not any(isinstance(signal, list) for signal in inputs)
-        if resting and self.quiet and saucer is None:
-            return []  # nothing sounds and the mixer has settled
-        mix = self.mixer.render(count, *inputs)
-        self.quiet = resting and max(map(abs, mix)) < QUIET_LEVEL
+        noise = self.noise.render(count)
+        mix = self.mixer.render(
+            count,
+            self.saucer_hit.render(count),
+            self.fleet.render(count),
+            self.bonus.render(count),
+            self.invader_hit.render(count),
+            self.explosion.render(count, noise),
+            self.missile.render(count, noise),
+        )
+        saucer = self.saucer.render(count)  # at its centre while disabled
         if not port_1 & AMP_ENABLE_BIT:
             return []  # the amplifier is off: silence
         scale = OUTPUT_GAIN / FULL_SCALE
-        if saucer is None:
-            return [v * scale for v in mix]
         return [v * scale + s * SAUCER_GAIN for v, s in zip(mix, saucer)]
