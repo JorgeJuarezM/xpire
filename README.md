@@ -112,6 +112,13 @@ directory is ignored by git), and run them like this:
 
 The screenshots are rendered by `make screenshots` from the ROMs in `ROMS/`.
 
+### More games
+
+[docs/ARCADE_GAMES.md](docs/ARCADE_GAMES.md) lists the 168 games of MAME
+built on this hardware, by how hard it is to add them to xpire, from tier 0
+(supported) to tier 5 (the horizontal Midway games). Unpack a game's MAME zip
+into `ROMS/<name>/`: once xpire supports it, the frontend finds it there.
+
 ### ROM files
 
 Each directory holds the files of a MAME dump, with MAME's names:

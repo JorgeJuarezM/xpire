@@ -40,3 +40,8 @@ uv.lock
 # Local ROMs (not redistributable): run them with e.g.
 #   xpire run --machine OZMAWARS ROMS/ozmawars
 ROMS/
+
+# Local tools to download MAME zips and write docs/ARCADE_GAMES.md
+scripts/arcade_games.py
+scripts/fetch_roms.py
+tests/test_fetch_roms.py
