@@ -11,8 +11,7 @@ Memory map (MAME's schaser_map, src/mame/midw8080/8080bw.cpp):
 The color RAM gives the color of each block of 8 pixels by 4 lines: the
 cell of address 0xC000 + offset is (offset & 0x1F) | (offset & 0x1F80) >> 2,
 so bits 5 and 6 of the offset are not decoded and the four addresses that
-differ in them are the same cell. The CPU writes all four, so that any of
-them reads it back. The video draws the byte at 0x2000 + offset with the
+differ in them are the same cell (ColorRAM decodes them). The video draws the byte at 0x2000 + offset with the
 color at 0xC000 + offset (low 3 bits: red, blue, green).
 
 The background comes from a 1 KB PROM (rt06.ic2), one byte per 8x8 block:
@@ -29,21 +28,29 @@ from typing import Dict, List, Optional, Tuple
 
 import pygame
 
-from xpire.cpus.intel_8080 import Intel8080
 from xpire.devices.bus import Bus
 from xpire.devices.device import Device
+from xpire.devices.memory import MemoryDevice
 from xpire.devices.sound import SOUND_PORT_1, SOUND_PORT_2
-from xpire.scenes.color_board import PALETTE, RAM_START, ColorBoardScene
+from xpire.scenes.color_board import (
+    LOWER_ROM_END,
+    LOWER_ROM_START,
+    PALETTE,
+    UPPER_ROM_END,
+    UPPER_ROM_START,
+    ColorBoardScene,
+)
 from xpire.scenes.space_invaders import (
     FRAME_ROW_SIZE,
+    RAM_END,
+    RAM_START,
     SCREEN_LINE_SIZE,
     VIDEO_MEMORY_BASE,
 )
 
-RAM_END = 0x4000
 COLOR_RAM_START = 0xC000
-COLOR_RAM_END = 0xE000
-COLOR_RAM_MIRRORS = (0x00, 0x20, 0x40, 0x60)  # bits 5 and 6 are not decoded
+COLOR_RAM_END = 0xDFFF
+COLOR_RAM_SIZE = 0x800
 COLOR_BITS = 0x07
 
 # Port 5
@@ -67,19 +74,28 @@ KEYS = (
 )
 
 
-class SpaceChaserCPU(Intel8080):
-    """Intel 8080 with the memory map of Space Chaser."""
+def color_cell(offset: int) -> int:
+    """The cell of the color RAM at an offset: bits 5 and 6 are ignored."""
+    return (offset & 0x1F) | ((offset & 0x1F80) >> 2)
 
-    def write_memory_byte(self, address, value) -> None:
-        address &= 0xFFFF
-        value &= 0xFF
-        if RAM_START <= address < RAM_END:
-            self.memory[address] = value
-        elif COLOR_RAM_START <= address < COLOR_RAM_END:
-            cell = address & ~0x60
-            for mirror in COLOR_RAM_MIRRORS:
-                self.memory[cell | mirror] = value
-        # ROM and unmapped addresses ignore writes.
+
+class ColorRAM(MemoryDevice):
+    """
+    The 2 KB color RAM, on 8 KB of addresses: its address pins are not
+    wired to bits 5 and 6 of the offset, so each cell answers at four
+    addresses.
+    """
+
+    size = COLOR_RAM_END - COLOR_RAM_START + 1
+
+    def __init__(self) -> None:
+        self.cells = bytearray(COLOR_RAM_SIZE)
+
+    def read(self, address: int) -> int:
+        return self.cells[color_cell(address)]
+
+    def write(self, address: int, value: int) -> None:
+        self.cells[color_cell(address)] = value & 0xFF
 
 
 class Latch(Device):
@@ -90,7 +106,6 @@ class Latch(Device):
 
 
 class SpaceChaserScene(ColorBoardScene):
-    CPU = SpaceChaserCPU
     CHIP_SETS = (
         (  # schaser: 1 KB chips
             (
@@ -118,8 +133,8 @@ class SpaceChaserScene(ColorBoardScene):
     COLOR_PROMS = ("rt06.ic2",)
 
     def __init__(self):
+        self.color_ram = ColorRAM()
         super().__init__()
-        self.cpu.address_mask = 0xFFFF
         bus = self.cpu.bus
         self.controls = Device()
         bus.add_device(Bus.Address.P1_CONTROLLER, self.controls)
@@ -137,6 +152,18 @@ class SpaceChaserScene(ColorBoardScene):
     def load_rom(self, program_path: str) -> None:
         super().load_rom(program_path)
         self._background_rows.clear()
+
+    def map_memory(self) -> None:
+        """
+        Connect the board's chips to the CPU's memory bus. All 16 address
+        lines are decoded: nothing has mirrors but the color RAM, which
+        decodes them itself, and the rest of the addresses are unmapped.
+        """
+        bus = self.cpu.memory_bus
+        bus.map(LOWER_ROM_START, LOWER_ROM_END, self.rom)
+        bus.map(RAM_START, RAM_END, self.ram)
+        bus.map(UPPER_ROM_START, UPPER_ROM_END, self.upper_rom)
+        bus.map(COLOR_RAM_START, COLOR_RAM_END, self.color_ram)
 
     def handle_events(self):
         pressed = pygame.key.get_pressed()
@@ -175,12 +202,11 @@ class SpaceChaserScene(ColorBoardScene):
 
     def draw_line(self, line):
         """Draw a line: each byte with its color RAM ink on the background."""
-        memory = self.cpu.memory
-        address = VIDEO_MEMORY_BASE + line * SCREEN_LINE_SIZE
-        offset = address - RAM_START
-        video = memory[address : address + SCREEN_LINE_SIZE]
-        start = COLOR_RAM_START + offset
-        inks = memory[start : start + SCREEN_LINE_SIZE]
+        offset = VIDEO_MEMORY_BASE - RAM_START + line * SCREEN_LINE_SIZE
+        video = self.ram.data[offset : offset + SCREEN_LINE_SIZE]
+        # A line is 32 consecutive cells of the color RAM.
+        start = color_cell(offset)
+        inks = self.color_ram.cells[start : start + SCREEN_LINE_SIZE]
         backgrounds = self._background_row(offset >> 8)
         table = self._table
         start = line * FRAME_ROW_SIZE

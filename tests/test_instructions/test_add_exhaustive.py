@@ -7,6 +7,7 @@ every accumulator value, every operand value and both incoming carries.
 
 import unittest
 
+from tests.memory import poke
 from xpire.cpus.intel_8080 import Intel8080
 
 FLAG_S = 0x80
@@ -78,12 +79,12 @@ class TestAddExhaustive(unittest.TestCase):
 
     def set_accumulator_and_memory(self, a, b):
         self.cpu.registers.A = a
-        self.cpu.memory[0x2000] = b
+        poke(self.cpu, 0x2000, b)
 
     def set_accumulator_and_immediate(self, a, b):
         self.cpu.registers.A = a
         self.cpu.PC = 0x0101
-        self.cpu.memory[0x0101] = b
+        poke(self.cpu, 0x0101, b)
 
     def test_add_register(self):
         def execute(a, b):

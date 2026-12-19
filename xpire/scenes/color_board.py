@@ -5,7 +5,8 @@ Taito's Lunar Rescue).
 
 They have 8 KB of ROM at 0x0000-0x1FFF, as Space Invaders, and up to 8 KB
 more at 0x4000-0x5FFF. RAM stays at 0x2000-0x3FFF (video RAM from 0x2400).
-Only A15 is not decoded, so 0x8000-0xFFFF mirror 0x0000-0x7FFF. The
+Only A15 is not decoded, so 0x8000-0xFFFF mirror 0x0000-0x7FFF. The chips
+are mapped on the CPU's memory bus (see map_memory). The
 controls are those of Space Invaders; input port 0 (DIP switches) reads 0
 and writes to it are ignored. The sound hardware differs from game to
 game; for now they play the Space Invaders effects on the same ports.
@@ -24,27 +25,33 @@ import os
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from xpire.constants import Colors
-from xpire.cpus.intel_8080 import Intel8080
 from xpire.devices.bus import Bus
+from xpire.devices.memory import RAM, ROM
 from xpire.exceptions import RomNotFound, RomTooLarge
 from xpire.scenes.space_invaders import (
     FRAME_ROW_SIZE,
+    RAM_END,
+    RAM_START,
     SCREEN_LINE_SIZE,
     VIDEO_MEMORY_BASE,
     SpaceInvadersScene,
 )
 
-ADDRESS_MASK = 0x7FFF
+NOT_DECODED = 0x8000  # A15
 LOWER_ROM_START = 0x0000
-LOWER_ROM_SIZE = 0x2000
+LOWER_ROM_END = 0x1FFF
+LOWER_ROM_SIZE = LOWER_ROM_END - LOWER_ROM_START + 1
 UPPER_ROM_START = 0x4000
-UPPER_ROM_SIZE = 0x2000
+UPPER_ROM_END = 0x5FFF
+UPPER_ROM_SIZE = UPPER_ROM_END - UPPER_ROM_START + 1
+# 0x6000-0x7FFF: xpire keeps 8 KB of RAM of its own here.
+HIGH_RAM_START = 0x6000
+HIGH_RAM_END = 0x7FFF
 DIP_SWITCHES_PORT = 0x00
 UNUSED_PORT = 0x00
 
 ChipSet = Tuple[Sequence[str], Sequence[str]]
 
-RAM_START = 0x2000
 # Colour PROMs: one byte per 8x8 block of RAM (32 rows of 8 lines x 32
 # bytes), counted from RAM_START; the low 3 bits are the colour.
 COLOR_PROM_SIZE = 0x400
@@ -57,20 +64,7 @@ PALETTE = tuple(
 )
 
 
-class ColorBoardCPU(Intel8080):
-    """Intel 8080 whose writes to both ROM areas are ignored."""
-
-    def write_memory_byte(self, address, value) -> None:
-        address = address & self.address_mask
-        if address < LOWER_ROM_SIZE or (
-            UPPER_ROM_START <= address < UPPER_ROM_START + UPPER_ROM_SIZE
-        ):
-            return
-        self.memory[address] = value & 0xFF
-
-
 class ColorBoardScene(SpaceInvadersScene):
-    CPU = ColorBoardCPU
     # ROM chips of the known dumps, as named in MAME: for each dump, the
     # chips of the lower ROM (0x0000) and of the upper ROM (0x4000), in
     # address order. Its colour PROMs: one name per map, or one for both.
@@ -78,8 +72,9 @@ class ColorBoardScene(SpaceInvadersScene):
     COLOR_PROMS: Tuple[str, ...] = ()
 
     def __init__(self):
+        self.upper_rom = ROM(bytes(UPPER_ROM_SIZE))
+        self.high_ram = RAM(HIGH_RAM_END - HIGH_RAM_START + 1)
         super().__init__()
-        self.cpu.address_mask = ADDRESS_MASK
         bus = self.cpu.bus
         bus.read_mapping[DIP_SWITCHES_PORT] = Bus.Address.DUMMY_DEVICE
         # Not decoded by the board (Ozma Wars' second dump writes to it).
@@ -114,10 +109,17 @@ class ColorBoardScene(SpaceInvadersScene):
         if len(lower) > LOWER_ROM_SIZE or len(upper) > UPPER_ROM_SIZE:
             raise RomTooLarge(program_path, size, LOWER_ROM_SIZE + UPPER_ROM_SIZE)
 
-        memory = bytearray(0x10000)
-        memory[LOWER_ROM_START : LOWER_ROM_START + len(lower)] = lower
-        memory[UPPER_ROM_START : UPPER_ROM_START + len(upper)] = upper
-        self.cpu.memory = memory
+        self.rom = ROM(lower.ljust(LOWER_ROM_SIZE, b"\x00"))
+        self.upper_rom = ROM(upper.ljust(UPPER_ROM_SIZE, b"\x00"))
+        self.map_memory()
+
+    def map_memory(self) -> None:
+        """Connect the board's chips to the CPU's memory bus."""
+        bus = self.cpu.memory_bus
+        bus.map(LOWER_ROM_START, LOWER_ROM_END, self.rom, mirror=NOT_DECODED)
+        bus.map(RAM_START, RAM_END, self.ram, mirror=NOT_DECODED)
+        bus.map(UPPER_ROM_START, UPPER_ROM_END, self.upper_rom, mirror=NOT_DECODED)
+        bus.map(HIGH_RAM_START, HIGH_RAM_END, self.high_ram, mirror=NOT_DECODED)
 
     def _read_color_proms(self, directory: str) -> Optional[Tuple[bytes, bytes]]:
         """The two colour maps, or None if the directory has no PROMs."""
@@ -143,7 +145,8 @@ class ColorBoardScene(SpaceInvadersScene):
             return
         tables = self._tables_for_line(line)
         memory_base = VIDEO_MEMORY_BASE + line * SCREEN_LINE_SIZE
-        video_line = self.cpu.memory[memory_base : memory_base + SCREEN_LINE_SIZE]
+        start = memory_base - RAM_START
+        video_line = self.ram.data[start : start + SCREEN_LINE_SIZE]
         start = line * FRAME_ROW_SIZE
         self.framebuffer[start : start + FRAME_ROW_SIZE] = b"".join(
             [table[value] for table, value in zip(tables, video_line)]

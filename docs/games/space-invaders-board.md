@@ -177,7 +177,11 @@ program that hangs restarts by itself.
   framebuffer, drawn line by line as the beam would.
 - The window shows the frames at 59.54 Hz (`xpire/engine.py`, `FramePacer`)
   and rotates the picture as the monitor was.
-- The `SI` machine ignores A14 and A15 (addresses are masked with `0x3FFF`):
+- The CPU has no memory of its own: it reads and writes through a memory
+  bus (`xpire/devices/memory.py`, `MemoryBus`), where each machine maps its
+  chips (`RAM`, `ROM`) with the address lines its decoding ignores. The
+  video reads the video RAM chip directly, as the video circuit does.
+- The `SI` machine maps its ROM and RAM ignoring A14 and A15:
   `0x4000–0xFFFF` mirror `0x0000–0x3FFF`, so the RAM mirror at
   `0x6000–0x7FFF` is as on the board. One difference: `0x4000–0x5FFF`, the
   empty second ROM area, reads as a copy of the ROM instead of an empty

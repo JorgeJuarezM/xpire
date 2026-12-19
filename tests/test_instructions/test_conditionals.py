@@ -5,6 +5,7 @@ code and flag value (issues #44 and #45).
 
 import unittest
 
+from tests.memory import poke
 from xpire.cpus.intel_8080 import Intel8080
 
 # Condition code (bits 3-5 of the opcode): name and flag it tests.
@@ -39,8 +40,8 @@ class TestConditionals(unittest.TestCase):
         cpu = Intel8080()
         cpu.PC = START
         cpu.SP = STACK
-        cpu.memory[START : START + 3] = bytes([opcode, 0x34, 0x12])
-        cpu.memory[STACK : STACK + 2] = bytes([0x78, 0x56])
+        poke(cpu, START, bytes([opcode, 0x34, 0x12]))
+        poke(cpu, STACK, bytes([0x78, 0x56]))
         setattr(cpu.flags, flag, flag_value)
 
         cpu.execute_instruction()

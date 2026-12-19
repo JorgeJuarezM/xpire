@@ -2,6 +2,7 @@ import os
 import tempfile
 import unittest
 
+from tests.memory import MemoryView, peek, poke
 from xpire.constants import Colors
 from xpire.devices.bus import Bus
 from xpire.devices.sound import SOUND_PORT_1, SOUND_PORT_2
@@ -12,7 +13,6 @@ from xpire.scenes.color_board import (
     PALETTE,
     SCREEN_RED_BIT,
     UNUSED_PORT,
-    ColorBoardCPU,
 )
 from xpire.scenes.lunar_rescue import LunarRescueScene
 from xpire.scenes.ozma_wars import OzmaWarsScene
@@ -41,27 +41,33 @@ class TestOzmaWarsScene(unittest.TestCase):
         for index, name in enumerate(chips, start=1):
             write(self.path(name), bytes([index]) * size)
 
-    def test_uses_the_ozma_wars_cpu(self):
-        self.assertIsInstance(self.cpu, ColorBoardCPU)
-        self.assertIsInstance(SpaceInvadersScene().cpu, SpaceInvadersScene.CPU)
-        self.assertNotIsInstance(SpaceInvadersScene().cpu, ColorBoardCPU)
+    def test_memory_map(self):
+        bus = self.cpu.memory_bus
+        scene = self.scene
+        for address, device, offset in (
+            (0x0000, scene.rom, 0x0000),
+            (0x2400, scene.ram, 0x0400),
+            (0x4000, scene.upper_rom, 0x0000),
+            (0x6000, scene.high_ram, 0x0000),
+            (0x8000, scene.rom, 0x0000),  # A15 is not decoded
+            (0xFFFF, scene.high_ram, 0x1FFF),
+        ):
+            self.assertEqual(bus.device_at(address), (device, offset), hex(address))
 
     def test_writes_to_both_rom_areas_are_ignored(self):
-        self.cpu.memory = bytearray(0x10000)
+        before = MemoryView(self.cpu)[:]
         for address in (0x0000, 0x1FFF, 0x4000, 0x5FFF, 0x8000, 0xC000):
             self.cpu.write_memory_byte(address, 0xAA)
-        self.assertEqual(self.cpu.memory, bytearray(0x10000))
+        self.assertEqual(MemoryView(self.cpu)[:], before)
 
     def test_writes_to_ram(self):
-        self.cpu.memory = bytearray(0x10000)
         self.cpu.write_memory_byte(0x2400, 0x1AA)  # masked to a byte
         self.cpu.write_memory_byte(0xBFFF, 0x55)  # A15 is not decoded
-        self.assertEqual(self.cpu.memory[0x2400], 0xAA)
-        self.assertEqual(self.cpu.memory[0x3FFF], 0x55)
+        self.assertEqual(peek(self.cpu, 0x2400), 0xAA)
+        self.assertEqual(peek(self.cpu, 0x3FFF), 0x55)
 
     def test_upper_rom_is_not_a_mirror_of_the_lower_one(self):
-        self.cpu.memory = bytearray(0x10000)
-        self.cpu.memory[0x4000] = 0x42
+        poke(self.cpu, 0x4000, 0x42)
         self.assertEqual(self.cpu.read_memory_byte(0x4000), 0x42)
         self.assertEqual(self.cpu.read_memory_byte(0xC000), 0x42)
         self.assertEqual(self.cpu.read_memory_byte(0x0000), 0x00)
@@ -88,7 +94,7 @@ class TestOzmaWarsScene(unittest.TestCase):
 
                 self.scene.load_rom(directory.name)
 
-                memory = self.cpu.memory
+                memory = MemoryView(self.cpu)
                 self.assertEqual(len(memory), 0x10000)
                 self.assertEqual(memory[0x0000], 1)
                 self.assertEqual(memory[0x1FFF], len(lower))
@@ -106,7 +112,7 @@ class TestOzmaWarsScene(unittest.TestCase):
 
         self.scene.load_rom(self.directory.name)
 
-        memory = self.cpu.memory
+        memory = MemoryView(self.cpu)
         self.assertEqual(memory[0x0000], 1)  # u36
         self.assertEqual(memory[0x1000], 5)  # u32
         self.assertEqual(memory[0x1400], 6)  # oz6
@@ -125,7 +131,7 @@ class TestOzmaWarsScene(unittest.TestCase):
 
         self.scene.load_rom(self.directory.name)
 
-        memory = self.cpu.memory
+        memory = MemoryView(self.cpu)
         self.assertEqual(memory[0x0000], 1)  # oz1
         self.assertEqual(memory[0x1000], 5)  # 77.1l
         self.assertEqual(memory[0x4C00], 12)  # 84.1b
@@ -158,7 +164,7 @@ class TestOzmaWarsScene(unittest.TestCase):
 
         self.scene.load_rom(self.path("ozma.rom"))
 
-        memory = self.cpu.memory
+        memory = MemoryView(self.cpu)
         self.assertEqual((memory[0x1FFF], memory[0x2000]), (1, 0))
         self.assertEqual((memory[0x4000], memory[0x4FFF], memory[0x5000]), (2, 2, 0))
 
@@ -209,7 +215,7 @@ class TestOzmaWarsColor(unittest.TestCase):
         self.scene.load_rom(self.directory.name)
         self.assertIsNone(self.scene.color_maps)
 
-        self.scene.cpu.memory[0x2400] = 0xFF
+        poke(self.scene.cpu, 0x2400, 0xFF)
         self.scene.draw_line(0)
         self.assertEqual(self.pixel(0, 0), Colors.WHITE)
 
@@ -221,10 +227,11 @@ class TestOzmaWarsColor(unittest.TestCase):
         first[5 * 32 + 0] = 0x02  # next block of 8 lines: blue
         self.write_proms(bytes(first), bytes(0x400))
         self.scene.load_rom(self.directory.name)
-        memory = self.scene.cpu.memory
         for line in (0, 7, 8):
-            memory[0x2400 + line * 32] = 0x01  # leftmost pixel of byte 0
-            memory[0x2400 + line * 32 + 1] = 0x80  # rightmost pixel of byte 1
+            poke(self.scene.cpu, 0x2400 + line * 32, 0x01)  # leftmost pixel of byte 0
+            poke(
+                self.scene.cpu, 0x2400 + line * 32 + 1, 0x80
+            )  # rightmost pixel of byte 1
             self.scene.draw_line(line)
 
         self.assertEqual(self.pixel(0, 0), Colors.RED)
@@ -238,7 +245,7 @@ class TestOzmaWarsColor(unittest.TestCase):
         second[4 * 32] = 0x04
         self.write_proms(bytes([0x01]) * 0x400, bytes(second))
         self.scene.load_rom(self.directory.name)
-        self.scene.cpu.memory[0x2400] = 0x01
+        poke(self.scene.cpu, 0x2400, 0x01)
 
         self.scene.draw_line(0)
         self.assertEqual(self.pixel(0, 0), Colors.RED)
@@ -249,7 +256,7 @@ class TestOzmaWarsColor(unittest.TestCase):
     def test_port_3_turns_the_screen_red(self):
         self.write_proms(bytes([0x04]) * 0x400, bytes(0x400))
         self.scene.load_rom(self.directory.name)
-        self.scene.cpu.memory[0x2400] = 0x01
+        poke(self.scene.cpu, 0x2400, 0x01)
 
         self.scene.cpu.bus.write(SOUND_PORT_1, SCREEN_RED_BIT)
         self.scene.draw_line(0)
@@ -308,13 +315,13 @@ class TestLunarRescueScene(unittest.TestCase):
 
         self.scene.load_rom(self.directory.name)
 
-        memory = self.scene.cpu.memory
+        memory = MemoryView(self.scene.cpu)
         self.assertEqual((memory[0x0000], memory[0x1FFF]), (1, 4))
         self.assertEqual((memory[0x4000], memory[0x4FFF]), (5, 6))
         first, second = self.scene.color_maps
         self.assertEqual(first, bytes(prom))
         self.assertIs(first, second)
-        self.scene.cpu.memory[0x2400] = 0x01
+        poke(self.scene.cpu, 0x2400, 0x01)
         self.scene.cpu.bus.write(SOUND_PORT_2, COLOR_MAP_BIT)
         self.scene.draw_line(0)
         self.assertEqual(tuple(self.scene.surface.get_at((0, 0)))[:3], Colors.GREEN)
@@ -342,7 +349,7 @@ class TestSpacePhantomsScene(unittest.TestCase):
 
         self.scene.load_rom(self.directory.name)
 
-        memory = self.scene.cpu.memory
+        memory = MemoryView(self.scene.cpu)
         self.assertEqual((memory[0x0000], memory[0x1FFF]), (1, 8))
         self.assertEqual((memory[0x4000], memory[0x4FFF]), (9, 12))
         self.assertIsNone(self.scene.color_maps)
@@ -362,7 +369,7 @@ class TestSolarFightScene(unittest.TestCase):
 
         self.scene.load_rom(self.directory.name)
 
-        memory = self.scene.cpu.memory
+        memory = MemoryView(self.scene.cpu)
         self.assertEqual((memory[0x0000], memory[0x1FFF]), (1, 4))
         self.assertEqual((memory[0x4000], memory[0x4800], memory[0x4FFF]), (5, 6, 6))
         self.assertIsNone(self.scene.color_maps)

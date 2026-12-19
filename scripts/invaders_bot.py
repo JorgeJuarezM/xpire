@@ -76,14 +76,14 @@ class BotScene(SpaceInvadersScene):
         if self.keys:
             self.p1_controller.write(self.keys)
 
-    def ram(self, address: int) -> int:
-        return self.cpu.memory[address]
+    def peek(self, address: int) -> int:
+        return self.cpu.memory_bus.read(address)
 
     def video_byte(self, line: int, byte: int) -> int:
-        return self.cpu.memory[VIDEO_MEMORY_BASE + line * SCREEN_LINE_SIZE + byte]
+        return self.peek(VIDEO_MEMORY_BASE + line * SCREEN_LINE_SIZE + byte)
 
     def game_running(self) -> bool:
-        return self.ram(GAME_MODE) == 1
+        return self.peek(GAME_MODE) == 1
 
     def decide(self) -> int:
         """Return the input port bits for the next frame."""
@@ -106,7 +106,7 @@ class BotScene(SpaceInvadersScene):
             if len(self.shields) < MIN_SHIELD_LINES:
                 return fire
 
-        rack = self.cpu.memory[ALIEN_RACK : ALIEN_RACK + 55]
+        rack = [self.peek(ALIEN_RACK + i) for i in range(55)]
         alive_columns = [
             column
             for column in range(11)
@@ -115,7 +115,7 @@ class BotScene(SpaceInvadersScene):
         if not alive_columns:
             return 0
 
-        player_x = self.ram(PLAYER_X)
+        player_x = self.peek(PLAYER_X)
         left = player_x - PLAYER_LINE_OFFSET
         danger = self.find_bombs()
 
@@ -126,7 +126,7 @@ class BotScene(SpaceInvadersScene):
             )
 
         # Aim at the alive column closest to the player.
-        ref_x = self.ram(REF_ALIEN_X)
+        ref_x = self.peek(REF_ALIEN_X)
         targets = [ref_x + column * 16 for column in alive_columns]
         aim_x = min(targets, key=lambda x: abs(x - player_x))
         aim = min(max(aim_x - PLAYER_LINE_OFFSET, PLAYER_MIN), PLAYER_MAX)
@@ -232,14 +232,14 @@ def main(argv=None) -> int:
         if not step(scene.decide()):
             return 2
 
-        report = (scene.ram(NUM_ALIENS), scene.ram(SHIPS_P1))
+        report = (scene.peek(NUM_ALIENS), scene.peek(SHIPS_P1))
         if scene.game_running() and report != last_report:
             print(f"frame {scene.frame}: aliens={report[0]} ships={report[1]}")
             last_report = report
 
         if scene.game_running():
             started = True
-            if scene.ram(NUM_ALIENS) == 0:
+            if scene.peek(NUM_ALIENS) == 0:
                 print(f"Wave cleared at frame {scene.frame}")
                 # Keep going for a few seconds to show the next wave.
                 for _ in range(4 * FPS):

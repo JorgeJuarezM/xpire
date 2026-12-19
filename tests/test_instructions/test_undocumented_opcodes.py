@@ -5,6 +5,7 @@ counterparts (issue #52).
 
 import unittest
 
+from tests.memory import peek, poke
 from xpire.cpus.intel_8080 import Intel8080
 from xpire.exceptions import UnknownOpcode
 from xpire.instructions.manager import InstructionManager
@@ -36,8 +37,8 @@ def run(opcode: int) -> Intel8080:
     cpu.registers.DE = 0x3344
     cpu.registers.HL = 0x5566
     cpu.registers.A = 0x77
-    cpu.memory[START : START + 3] = bytes([opcode, 0x34, 0x12])
-    cpu.memory[STACK : STACK + 2] = bytes([0x78, 0x56])
+    poke(cpu, START, bytes([opcode, 0x34, 0x12]))
+    poke(cpu, STACK, bytes([0x78, 0x56]))
 
     cpu.execute_instruction()
     return cpu
@@ -54,7 +55,7 @@ def state(cpu: Intel8080) -> dict:
         "HL": registers.HL,
         "flags": cpu.flags.get_flags(),
         "cycles": cpu.cycles,
-        "stack": bytes(cpu.memory[STACK - 2 : STACK + 2]),
+        "stack": bytes(peek(cpu, STACK + i) for i in range(-2, 2)),
     }
 
 
