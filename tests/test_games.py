@@ -95,3 +95,5 @@ class TestGames(unittest.TestCase):
             quiet[-6:],
             ["--no-sound", "--debug", "--fullscreen", "--scale", "4", "ROMS/ozmawars"],
         )
+        crt = run_command(found, scanlines=True)
+        self.assertEqual(crt[-4:], ["--scanlines", "--scale", "1", "ROMS/ozmawars"])

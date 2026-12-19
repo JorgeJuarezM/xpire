@@ -157,6 +157,12 @@ def machines() -> None:
     help="Start in full screen (F or F11 toggles it, Esc leaves it).",
 )
 @click.option(
+    "--scanlines",
+    is_flag=True,
+    help="Darken a thin gap between the lines of the screen, as on a CRT "
+    "(S toggles it).",
+)
+@click.option(
     "--debug",
     is_flag=True,
     help="Open the debugger, paused at the first instruction. "
@@ -169,6 +175,7 @@ def run(
     debug: bool,
     fullscreen: bool = False,
     scale: int = 1,
+    scanlines: bool = False,
 ) -> None:
     """Run an Intel 8080 program from a file."""
     try:
@@ -179,7 +186,12 @@ def run(
         name = os.path.basename(os.path.normpath(program_file))
         title = f"xpire · {machine.upper()} · {name}"
         GameManager(
-            scene, debug=debug, title=title, fullscreen=fullscreen, scale=scale
+            scene,
+            debug=debug,
+            title=title,
+            fullscreen=fullscreen,
+            scale=scale,
+            scanlines=scanlines,
         ).start()
     except XpireError as error:
         # Expected emulator errors (invalid ROM, unknown opcode, ...) are

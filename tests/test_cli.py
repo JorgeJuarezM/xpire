@@ -146,6 +146,13 @@ class TestCli(unittest.TestCase):
         self.assertTrue(game_manager.call_args.kwargs["fullscreen"])
 
     @unittest.mock.patch("xpire.cli.GameManager")
+    def test_run_scanlines(self, game_manager):
+        self.invoke("run", self.rom)
+        self.assertFalse(game_manager.call_args.kwargs["scanlines"])
+        self.invoke("run", "--scanlines", self.rom)
+        self.assertTrue(game_manager.call_args.kwargs["scanlines"])
+
+    @unittest.mock.patch("xpire.cli.GameManager")
     def test_run_debug(self, game_manager):
         result = self.invoke("run", "--debug", self.rom)
 
