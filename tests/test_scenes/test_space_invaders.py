@@ -15,12 +15,21 @@ from tests.memory import peek, poke
 from xpire.constants import Colors
 from xpire.exceptions import RomNotFound, RomTooLarge
 from xpire.scenes.space_invaders import (
+    CPU_CLOCK,
+    CPU_FREQUENCY,
     CYCLES_PER_FRAME,
     CYCLES_PER_LINE,
     FRAME_RATE,
+    LINE_INTERRUPTS,
     LINES_PER_FRAME,
+    MASTER_CLOCK,
+    PIXEL_CLOCK,
     SCREEN_HEIGHT,
+    SCREEN_WIDTH,
+    SYNC_CHAIN,
     SpaceInvadersScene,
+    interrupt_clock,
+    interrupt_vector,
 )
 
 fake = Faker()
@@ -233,9 +242,9 @@ class TestSpaceInvadersScene(ColorBaseTest):
             self.scene.handle_events()
             self.scene.p1_controller.write.assert_called_with(0x40)
 
-    @unittest.mock.patch("xpire.scenes.space_invaders.CYCLES_PER_LINE", 1)
-    @unittest.mock.patch("xpire.scenes.space_invaders.LINES_PER_FRAME", 1)
     def test_update(self):
+        self.scene.cycles_per_line, self.scene.lines_per_frame = 1, 1
+
         def mock_execute_instruction():
             self.scene.cpu.cycles += 1
 
@@ -268,6 +277,36 @@ class TestSpaceInvadersScene(ColorBaseTest):
         self.assertEqual(CYCLES_PER_FRAME, 33_536)
         self.assertAlmostEqual(FRAME_RATE, 59.542, places=3)
         self.assertEqual(self.scene.FRAME_RATE, FRAME_RATE)
+        self.assertEqual(
+            (self.scene.cycles_per_line, self.scene.lines_per_frame), (128, 262)
+        )
+
+    def test_timing_comes_from_the_clocks(self):
+        self.assertEqual(MASTER_CLOCK.frequency, 19_968_000)
+        self.assertEqual(CPU_CLOCK.frequency, 1_996_800)
+        self.assertEqual(PIXEL_CLOCK.frequency, 4_992_000)
+        self.assertEqual(CPU_FREQUENCY, 1_996_800)
+        self.assertEqual(SYNC_CHAIN.pixels_per_line, 320)
+        self.assertEqual(SYNC_CHAIN.visible_pixels, SCREEN_WIDTH)
+        self.assertEqual(SYNC_CHAIN.visible_lines, SCREEN_HEIGHT)
+
+    def test_interrupts_come_from_the_sync_chain(self):
+        # The INT flip-flop rises on lines 96 and 224: RST 1 and RST 2.
+        self.assertEqual(LINE_INTERRUPTS, {96: 0xCF, 224: 0xD7})
+        self.assertEqual(self.scene.line_interrupts, LINE_INTERRUPTS)
+        self.assertFalse(interrupt_clock(0x7F, False))
+        self.assertTrue(interrupt_clock(0x80, False))
+        self.assertFalse(interrupt_clock(0xC0, False))
+        self.assertTrue(interrupt_clock(0xDA, True))
+        self.assertEqual((interrupt_vector(0x80), interrupt_vector(0xDA)), (0xCF, 0xD7))
+
+    def test_a_board_can_change_its_interrupts(self):
+        self.scene.line_interrupts = {10: 0xFF}
+        self.scene.cpu.execute_interrupt = unittest.mock.Mock()
+        self.scene.handle_interrupts(line_number=96)
+        self.scene.cpu.execute_interrupt.assert_not_called()
+        self.scene.handle_interrupts(line_number=10)
+        self.scene.cpu.execute_interrupt.assert_called_once_with(0xFF)
 
     def run_program(self, program: bytes, frames: int) -> list:
         """Run a looping program; return the cycles executed in each frame."""
@@ -383,9 +422,8 @@ class TestSpaceInvadersScene(ColorBaseTest):
             [c.args[0] for c in player.play.call_args_list], ["shot", "fleet1"]
         )
 
-    @unittest.mock.patch("xpire.scenes.space_invaders.CYCLES_PER_LINE", 8)
-    @unittest.mock.patch("xpire.scenes.space_invaders.LINES_PER_FRAME", 2)
     def test_step_instruction_walks_lines_and_frames(self):
+        self.scene.cycles_per_line, self.scene.lines_per_frame = 8, 2
         # NOPs (4 cycles): two per line, two lines per frame.
         self.scene.handle_interrupts = unittest.mock.Mock()
 
@@ -397,9 +435,8 @@ class TestSpaceInvadersScene(ColorBaseTest):
         self.assertEqual(self.scene.line, 0)
         self.assertEqual(self.scene.handle_interrupts.call_count, 2)
 
-    @unittest.mock.patch("xpire.scenes.space_invaders.CYCLES_PER_LINE", 8)
-    @unittest.mock.patch("xpire.scenes.space_invaders.LINES_PER_FRAME", 2)
     def test_run_frame_stops_and_resumes_at_the_same_point(self):
+        self.scene.cycles_per_line, self.scene.lines_per_frame = 8, 2
         self.scene.handle_interrupts = unittest.mock.Mock()
 
         completed = self.scene.run_frame(should_stop=lambda: self.scene.cpu.PC == 3)

@@ -1,13 +1,15 @@
 import os
-from typing import Callable, Optional
+from typing import Callable, Dict, Optional
 
 import pygame
 
 from xpire.cpus.intel_8080 import Intel8080
 from xpire.devices.bus import Bus
+from xpire.devices.clock import ClockDivider, Oscillator
 from xpire.devices.device import Device, P1Controls, Shifter
 from xpire.devices.memory import RAM, ROM, MemoryBus
 from xpire.devices.sound import SOUND_PORT_1, SOUND_PORT_2, SoundBoard
+from xpire.devices.sync_chain import CounterChain, SyncChain
 from xpire.engine import GameScene
 from xpire.exceptions import RomIsADirectory, RomNotFound, RomTooLarge
 
@@ -32,26 +34,62 @@ RAM_SIZE = RAM_END - RAM_START + 1
 ROM_MIRROR = 0x8000  # A15
 RAM_MIRROR = 0xC000  # A14 and A15
 
-# Timing of the board. A 19.968 MHz crystal drives the CPU at a tenth of it
-# and the video at a quarter: a line lasts 320 pixel clocks, that is 128 CPU
-# cycles, and a frame has 262 lines, the 224 visible ones (SCREEN_HEIGHT)
-# and 38 of vertical blank. So a frame is 33,536 cycles, at about 59.54 Hz.
-CPU_FREQUENCY = 1_996_800
-CYCLES_PER_LINE = 128
-LINES_PER_FRAME = 262
-CYCLES_PER_FRAME = CYCLES_PER_LINE * LINES_PER_FRAME
-FRAME_RATE = CPU_FREQUENCY / CYCLES_PER_FRAME
+# Clocks of the board, as MAME describes them (src/mame/midw8080/
+# mw8080bw.cpp, .h). There is no clock chip: a 19.968 MHz oscillator is
+# divided by counters into the CPU clock (/10) and the pixel clock (/4, the
+# counter at C7 and the flip-flop at B5).
+MASTER_CLOCK = Oscillator(19_968_000)
+CPU_CLOCK = ClockDivider(MASTER_CLOCK, 10)
+PIXEL_CLOCK = ClockDivider(MASTER_CLOCK, 4)
 
-# The video hardware raises two interrupts per frame, when the beam starts a
-# line: RST 1 in the middle of the screen and RST 2 at the end of the
-# visible lines, when the vertical blank begins. The INT flip-flop is clocked
-# when the vertical sync chain reaches 0x80 (not in vertical blank) and 0xda
-# (in vertical blank), lines 96 and 224; bit 6 of the chain gives the vector.
-# These values match MAME's driver (src/mame/midw8080/mw8080bw.cpp, .h).
-MID_SCREEN_LINE = 96
-MID_SCREEN_INTERRUPT = 0xCF  # RST 1
-END_SCREEN_LINE = SCREEN_HEIGHT
-END_SCREEN_INTERRUPT = 0xD7  # RST 2
+# The sync chains, clocked by the pixel clock: the horizontal one (D5, E5)
+# reloads 0 and 192, 320 pixels per line; the vertical one (E6, E7) reloads
+# 32 and 218, 262 lines per frame, the 224 visible ones (SCREEN_HEIGHT).
+SYNC_CHAIN = SyncChain(
+    horizontal=CounterChain(active_start=0, blank_start=192),
+    vertical=CounterChain(active_start=32, blank_start=218),
+)
+
+
+def interrupt_clock(counter: int, vblank: bool) -> bool:
+    """
+    The signal that clocks the INT flip-flop at E3: !(64V | !128V) | VBLANK.
+    It rises when the vertical chain reaches 0x80 and when VBLANK begins
+    (0xDA): lines 96 and 224.
+    """
+    v64, v128 = bool(counter & 0x40), bool(counter & 0x80)
+    return not (v64 or not v128) or vblank
+
+
+def interrupt_vector(counter: int) -> int:
+    """
+    The instruction the board puts on the data bus when the CPU takes the
+    interrupt: 0xC7 | (64V << 4) | (!64V << 3), RST 1 (0xCF) on line 96 and
+    RST 2 (0xD7) on line 224.
+    """
+    v64 = counter >> 6 & 1
+    return 0xC7 | v64 << 4 | (v64 ^ 1) << 3
+
+
+def line_interrupts(chain: SyncChain) -> Dict[int, int]:
+    """The interrupt that each line raises when the beam starts it."""
+    frame = chain.frame()
+    return {
+        line: interrupt_vector(frame[line][0])
+        for line in chain.rising_edges(interrupt_clock)
+    }
+
+
+# Timing derived from them: a line lasts 320 pixel clocks, that is 128 CPU
+# cycles, and a frame 262 lines: 33,536 cycles, at about 59.54 Hz.
+_cycles_per_line = CPU_CLOCK.ticks_per(PIXEL_CLOCK) * SYNC_CHAIN.pixels_per_line
+assert _cycles_per_line.denominator == 1, "a line must last whole CPU cycles"
+CPU_FREQUENCY = int(CPU_CLOCK.frequency)
+CYCLES_PER_LINE = int(_cycles_per_line)
+LINES_PER_FRAME = SYNC_CHAIN.lines_per_frame
+CYCLES_PER_FRAME = CYCLES_PER_LINE * LINES_PER_FRAME
+FRAME_RATE = float(PIXEL_CLOCK.frequency / SYNC_CHAIN.pixels_per_line / LINES_PER_FRAME)
+LINE_INTERRUPTS = line_interrupts(SYNC_CHAIN)
 
 
 class SpaceInvadersScene(GameScene):
@@ -61,6 +99,10 @@ class SpaceInvadersScene(GameScene):
 
     def __init__(self):
         super().__init__()
+        # Timing of the board, from its clocks and sync chains.
+        self.cycles_per_line = CYCLES_PER_LINE
+        self.lines_per_frame = LINES_PER_FRAME
+        self.line_interrupts = dict(LINE_INTERRUPTS)
         self.cpu = self.CPU()
         # The board's own memory bus, where only its chips answer (see
         # map_memory). The video circuit reads the video RAM directly,
@@ -136,10 +178,9 @@ class SpaceInvadersScene(GameScene):
 
     def handle_interrupts(self, line_number=0):
         """Raise the interrupt of the line the beam starts, if any."""
-        if line_number == MID_SCREEN_LINE:
-            self.cpu.execute_interrupt(MID_SCREEN_INTERRUPT)
-        if line_number == END_SCREEN_LINE:
-            self.cpu.execute_interrupt(END_SCREEN_INTERRUPT)
+        vector = self.line_interrupts.get(line_number)
+        if vector is not None:
+            self.cpu.execute_interrupt(vector)
 
     def pixel_table(self, background, ink) -> list:
         """
@@ -195,10 +236,10 @@ class SpaceInvadersScene(GameScene):
         """Move to the next line. Return True if the frame is complete."""
         # The last instruction of a line may end a few cycles into the next
         # one: those cycles are already spent, so the next line has less.
-        self.cpu.cycles -= CYCLES_PER_LINE
+        self.cpu.cycles -= self.cycles_per_line
         self.line_started = False
         self.line += 1
-        if self.line < LINES_PER_FRAME:
+        if self.line < self.lines_per_frame:
             return False
         self.line = 0
         self.frame_count += 1
@@ -214,14 +255,15 @@ class SpaceInvadersScene(GameScene):
         """
         cpu = self.cpu
         execute = cpu.execute_instruction
+        cycles_per_line = self.cycles_per_line
         while True:
             if not self.line_started:
                 self._start_line()
             if should_stop is None:
-                while cpu.cycles < CYCLES_PER_LINE:
+                while cpu.cycles < cycles_per_line:
                     execute()
             else:
-                while cpu.cycles < CYCLES_PER_LINE:
+                while cpu.cycles < cycles_per_line:
                     if should_stop():
                         return False
                     execute()
@@ -232,8 +274,8 @@ class SpaceInvadersScene(GameScene):
         """Execute one instruction. Return True if it completed the frame."""
         if not self.line_started:
             self._start_line()
-        if self.cpu.cycles < CYCLES_PER_LINE:
+        if self.cpu.cycles < self.cycles_per_line:
             self.cpu.execute_instruction()
-        if self.cpu.cycles >= CYCLES_PER_LINE:
+        if self.cpu.cycles >= self.cycles_per_line:
             return self._end_line()
         return False
