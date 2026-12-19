@@ -232,9 +232,14 @@ its port (output ports 3 and 5):
   off in attract mode.
 - **Space Chaser:** its own board: the dots, the music, the effects and the
   explosion.
+- **Ozma Wars:** no schematic of its board is known: its sounds are
+  modelled from recordings of a real one (MAME's sample set), measuring
+  each one's oscillators, noise and envelope. No sample files are played.
+- **Space Phantoms, Solar Fight and the Ozma Wars bootleg:** the Space
+  Invaders board, as in MAME.
 
-The other games have their own sound hardware, not emulated yet: until then
-they play the Space Invaders board, which may not match the game. Use
+Lunar Rescue has its own sound hardware, not emulated yet: until then it
+plays the Space Invaders board, which may not match the game. Use
 `--no-sound` to mute:
 
 ```
