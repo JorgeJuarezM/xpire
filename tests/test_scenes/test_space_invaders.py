@@ -101,13 +101,34 @@ class TestSpaceInvadersScene(ColorBaseTest):
         self.scene.cpu.write_memory_byte(0x4000, 0x12)
         self.assertEqual(peek(self.scene.cpu, 0x0000), 0x00)
 
-    def test_reads_above_0x4000_mirror_rom_and_ram(self):
-        poke(self.scene.cpu, 0x0010, 0x12)
-        poke(self.scene.cpu, 0x2010, 0x34)
+    def test_memory_map_decodes_as_the_board(self):
+        # MAME's main_map: A15 is not decoded, A14 selects the ROM area
+        # (empty here) and is ignored for the RAM.
+        cpu, scene = self.scene.cpu, self.scene
+        poke(cpu, 0x0010, 0x12)
+        poke(cpu, 0x2010, 0x34)
+        bus = cpu.memory_bus
+        for address, device, offset in (
+            (0x0010, scene.rom, 0x0010),
+            (0x8010, scene.rom, 0x0010),
+            (0x2010, scene.ram, 0x0010),
+            (0x6010, scene.ram, 0x0010),
+            (0xA010, scene.ram, 0x0010),
+            (0xE010, scene.ram, 0x0010),
+            (0x4010, bus.unmapped, 0),
+            (0xC010, bus.unmapped, 0),
+        ):
+            self.assertEqual(bus.device_at(address), (device, offset), hex(address))
+        self.assertEqual(cpu.read_memory_byte(0x8010), 0x12)
+        self.assertEqual(cpu.read_memory_byte(0xE010), 0x34)
 
-        self.assertEqual(self.scene.cpu.read_memory_byte(0x4010), 0x12)
-        self.assertEqual(self.scene.cpu.read_memory_byte(0xE010), 0x34)
-        self.assertEqual(self.scene.cpu.read_memory_word(0x7FFF), 0x0000)
+    def test_the_empty_rom_socket_reads_zero(self):
+        poke(self.scene.cpu, 0x0000, [0xFF] * 0x2000)
+        self.assertEqual(self.scene.cpu.read_memory_byte(0x4000), 0x00)
+        self.assertEqual(self.scene.cpu.read_memory_byte(0x5FFF), 0x00)
+        # A word that crosses from the empty socket to the RAM at 0x6000.
+        poke(self.scene.cpu, 0x2000, 0x56)
+        self.assertEqual(self.scene.cpu.read_memory_word(0x5FFF), 0x5600)
 
     def test_handle_events_no_key_pressed(self):
         self.scene.p1_controller.write = unittest.mock.Mock()

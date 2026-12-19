@@ -48,9 +48,10 @@ class TestOzmaWarsScene(unittest.TestCase):
             (0x0000, scene.rom, 0x0000),
             (0x2400, scene.ram, 0x0400),
             (0x4000, scene.upper_rom, 0x0000),
-            (0x6000, scene.high_ram, 0x0000),
+            (0x6000, scene.ram, 0x0000),  # A14 is ignored for the RAM
             (0x8000, scene.rom, 0x0000),  # A15 is not decoded
-            (0xFFFF, scene.high_ram, 0x1FFF),
+            (0xC000, scene.upper_rom, 0x0000),
+            (0xFFFF, scene.ram, 0x1FFF),
         ):
             self.assertEqual(bus.device_at(address), (device, offset), hex(address))
 
@@ -65,6 +66,11 @@ class TestOzmaWarsScene(unittest.TestCase):
         self.cpu.write_memory_byte(0xBFFF, 0x55)  # A15 is not decoded
         self.assertEqual(peek(self.cpu, 0x2400), 0xAA)
         self.assertEqual(peek(self.cpu, 0x3FFF), 0x55)
+
+    def test_ram_answers_at_0x6000(self):
+        self.cpu.write_memory_byte(0x6400, 0x42)
+        self.assertEqual(self.scene.ram.data[0x0400], 0x42)
+        self.assertEqual(self.cpu.read_memory_byte(0x2400), 0x42)
 
     def test_upper_rom_is_not_a_mirror_of_the_lower_one(self):
         poke(self.cpu, 0x4000, 0x42)
